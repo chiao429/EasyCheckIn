@@ -2,12 +2,13 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SiteFooter } from '@/components/SiteFooter';
 import { AttendeeImport } from '@/components/admin/AttendeeImport';
-import { Users, UserCheck, UserX, Search, RefreshCw, Download, Lock, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Users, UserCheck, UserX, Search, RefreshCw, Download, Lock, Eye, EyeOff, Loader2, ArrowLeft } from 'lucide-react';
 
 const KIDS_ADMIN_SESSION_KEY = 'easycheckin_kids_admin_session';
 const ADMIN_SESSION_DURATION_MS = 15 * 60 * 1000;
@@ -57,7 +58,6 @@ export default function KidsAdminPage() {
   const [loadTestMessage, setLoadTestMessage] = useState<string | null>(null);
   const [randomWriteCount, setRandomWriteCount] = useState(10);
   const [randomWriteRunning, setRandomWriteRunning] = useState(false);
-  const [randomWriteStats, setRandomWriteStats] = useState({ success: 0, failed: 0, limited: 0 });
   const [randomWriteMessage, setRandomWriteMessage] = useState<string | null>(null);
   const [rowActionLoading, setRowActionLoading] = useState<string | null>(null);
   const [activitySheetUrl, setActivitySheetUrl] = useState<string | null>(null);
@@ -325,82 +325,24 @@ export default function KidsAdminPage() {
   };
 
   const handleKidsRandomWriteTest = async () => {
-    const dataSource = activeTab === 'search' ? searchResults : attendees;
-    // 只從「尚未簽到、且不是 CANCELLED」中挑選，並排除序號 1~5（保留給手動測試）
-    const available = dataSource.filter((a) => {
-      const serial = (a.序號 || '').trim();
-      const isProtected = ['1', '2', '3', '4', '5'].includes(serial);
-      return a.已到 !== 'TRUE' && a.已到 !== 'CANCELLED' && !isProtected;
-    });
-    const total = available.length;
-    if (total === 0) {
-      setRandomWriteStats({ success: 0, failed: 0, limited: 0 });
-      setRandomWriteMessage('目前沒有可供測試的尚未簽到兒童（或只剩序號 1~5）。');
-      return;
-    }
-
-    const count = Math.max(1, Math.min(randomWriteCount, total));
-    setRandomWriteCount(count);
+    if (randomWriteRunning) return;
     setRandomWriteRunning(true);
-    setRandomWriteStats({ success: 0, failed: 0, limited: 0 });
     setRandomWriteMessage(null);
-
-    let success = 0;
-    let failed = 0;
-    let limited = 0;
-    let lastLimitedMessage: string | null = null;
-
     try {
-      const shuffled = [...available].sort(() => Math.random() - 0.5);
-      const selected = shuffled.slice(0, count);
-
-      const requests = selected.map(async (attendee) => {
-        const identifier = attendee.序號 || attendee.姓名;
-        if (!identifier) {
-          failed += 1;
-          return;
-        }
-        try {
-          const response = await fetch('/api/kids/checkin', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              identifier,
-              configId,
-              sheetId: effectiveSheetId,
-            }),
-          });
-
-          const data = await response.json();
-          if (response.status === 429) {
-            limited += 1;
-            if (typeof data?.message === 'string') {
-              lastLimitedMessage = data.message;
-            }
-          } else if (data.success) {
-            success += 1;
-          } else {
-            failed += 1;
-          }
-        } catch (error) {
-          failed += 1;
-          console.error('Kids random write test request error:', error);
-        }
+      const response = await fetch('/api/admin/kids-load-test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ eventId, configId, count: randomWriteCount }),
       });
-
-      await Promise.all(requests);
+      const data = await response.json();
+      setRandomWriteMessage(response.ok
+        ? `送出 ${data.sent}｜API 成功 ${data.success}｜回讀確認 ${data.confirmed}｜成功但回讀不符 ${data.mismatched}｜待確認 ${data.pending}｜忙碌 ${data.busy}｜限流 ${data.limited}｜P95 ${data.p95} ms`
+        : data.message);
+    } catch {
+      setRandomWriteMessage('無法取得壓測結果，請先檢查測試名單。');
     } finally {
-      setRandomWriteStats({ success, failed, limited });
       setRandomWriteRunning(false);
-      // 更新畫面資料
-      const backendFilter: 'all' | 'checked' | 'unchecked' =
-        activeTab === 'checked' ? 'checked' : activeTab === 'unchecked' ? 'unchecked' : 'all';
-      fetchAttendees(backendFilter);
-      if (lastLimitedMessage) {
-        setRandomWriteMessage(lastLimitedMessage);
-      }
+      void fetchAttendees('all');
     }
   };
 
@@ -467,6 +409,10 @@ export default function KidsAdminPage() {
   if (!authenticated) {
     return (
       <div className="min-h-screen craft-field flex flex-col items-center justify-center p-4">
+        <Link href={configId ? `/activities?configId=${encodeURIComponent(configId)}` : '/activities'} className="mb-4 inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white/70 px-4 py-2 text-sm text-slate-700 transition-colors hover:bg-white">
+          <ArrowLeft className="h-4 w-4" />
+          返回活動列表
+        </Link>
         <Card className="w-full max-w-md shadow-xl mb-8">
           <CardHeader className="text-center space-y-2">
             <div className="mx-auto w-16 h-16 bg-slate-900 rounded-full flex items-center justify-center mb-2">
@@ -516,6 +462,10 @@ export default function KidsAdminPage() {
       <div className="max-w-7xl mx-auto space-y-6 flex-1">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
+            <Link href={configId ? `/activities?configId=${encodeURIComponent(configId)}` : '/activities'} className="mb-3 inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white/70 px-4 py-2 text-sm text-slate-700 transition-colors hover:bg-white">
+              <ArrowLeft className="h-4 w-4" />
+              返回活動列表
+            </Link>
             <h1 className="text-3xl font-bold text-slate-900">兒童活動管理後台</h1>
             <p className="text-slate-600 mt-1">活動 ID: {eventId}</p>
             <p className="text-xs text-slate-500 mt-2">後台僅供檢視，無法進行簽到、標記晚到、聯繫等操作</p>
@@ -563,7 +513,10 @@ export default function KidsAdminPage() {
           </div>
         </div>
 
-        <AttendeeImport eventId={eventId} configId={configId} version="兒童" />
+        <AttendeeImport eventId={eventId} configId={configId} version="兒童" onCleared={() => {
+          setSearchResults([]);
+          void fetchAttendees('all');
+        }} />
 
         <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
           <Card
@@ -920,23 +873,16 @@ export default function KidsAdminPage() {
           <CardHeader>
             <CardTitle className="text-lg">實際寫入測試（兒童簽到）</CardTitle>
             <CardDescription>
-              從目前兒童名單中，隨機選擇多位「尚未簽到且非不會出席」的孩童，實際呼叫兒童簽到 API
-              寫入 Google Sheet。請先備份或確認這份名單是測試用再執行。
+              只在指定測試活動寫入 LOADTEST-數字的假名單，並直接回讀 Google Sheets。
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <div className="flex items-center gap-2">
                 <span>簽到筆數</span>
-                <Input
-                  type="number"
-                  min={1}
-                  max={50}
-                  value={randomWriteCount}
-                  onChange={(e) => setRandomWriteCount(Number(e.target.value) || 1)}
-                  className="w-24 h-9 text-sm"
-                />
-                <span className="text-xs text-slate-500">（最多不超過目前可簽到人數）</span>
+                <select value={randomWriteCount} onChange={(e) => setRandomWriteCount(Number(e.target.value))} disabled={randomWriteRunning}>
+                  {[5, 10, 20].map(count => <option key={count} value={count}>{count} 並行</option>)}
+                </select>
               </div>
               <Button
                 variant="outline"
@@ -952,10 +898,6 @@ export default function KidsAdminPage() {
             </div>
 
             <div className="text-xs text-slate-600 space-y-1">
-              <p>
-                測試結果：成功 {randomWriteStats.success} 次，失敗 {randomWriteStats.failed} 次，觸發流量保護
-                {randomWriteStats.limited} 次。
-              </p>
               {randomWriteMessage && (
                 <p className="text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2 whitespace-pre-line">
                   伺服器回應：{randomWriteMessage}

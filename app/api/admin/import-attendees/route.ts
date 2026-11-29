@@ -49,12 +49,14 @@ export async function POST(request: NextRequest) {
     const version = String(form.get('version') || '').trim();
     const configId = String(form.get('configId') || '').trim();
     const file = form.get('file');
-    if (!eventId || !['同工', '兒童'].includes(version) || !(file instanceof File)) {
+    const clearing = form.get('action') === 'clear';
+    if (!eventId || !['同工', '兒童'].includes(version) || (!clearing && !(file instanceof File))) {
       return NextResponse.json({ success: false, message: '缺少活動、版本或 XLSX 檔案' }, { status: 400 });
     }
-    if (!hasAdminSession(request, eventId)) return NextResponse.json({ success: false, message: '登入已逾期，請重新登入後再匯入' }, { status: 401 });
-    if (!file.name.toLowerCase().endsWith('.xlsx')) return NextResponse.json({ success: false, message: '請上傳 .xlsx 格式檔案' }, { status: 400 });
-    if (file.size > 5 * 1024 * 1024) return NextResponse.json({ success: false, message: 'XLSX 檔案不可超過 5 MB' }, { status: 413 });
+    if (clearing && (!process.env.ADMIN_PASSWORD || request.headers.get('X-EasyCheckIn-Action') !== 'clear-attendees')) {
+      return NextResponse.json({ success: false, message: '無法驗證清空名單請求' }, { status: 403 });
+    }
+    if (!hasAdminSession(request, eventId)) return NextResponse.json({ success: false, message: '登入已逾期，請重新登入後再操作' }, { status: 401 });
 
     const annual = registryConfigured();
     let sheetId = '';
@@ -80,6 +82,27 @@ export async function POST(request: NextRequest) {
     }
     if (!sheetId) return NextResponse.json({ success: false, message: '活動名單連結無效' }, { status: 400 });
     if (resolvedVersion && !resolvedVersion.includes(version)) return NextResponse.json({ success: false, message: '匯入範本版本與活動設定不符' }, { status: 400 });
+
+    if (clearing) {
+      const sheets = getGoogleSheetsClient();
+      const metadata = await sheets.spreadsheets.get({ spreadsheetId: sheetId, fields: 'sheets(properties(sheetId,index,gridProperties(rowCount)))' });
+      const roster = metadata.data.sheets?.find((sheet) => sheet.properties?.index === 0)?.properties;
+      if (roster?.sheetId == null || !roster.gridProperties?.rowCount) {
+        return NextResponse.json({ success: false, message: '找不到名單工作表' }, { status: 404 });
+      }
+      if (roster.gridProperties.rowCount > 1) {
+        await sheets.spreadsheets.batchUpdate({
+          spreadsheetId: sheetId,
+          requestBody: { requests: [{ updateCells: { range: { sheetId: roster.sheetId, startRowIndex: 1 }, fields: 'userEnteredValue' } }] },
+        });
+      }
+      if (version === '兒童') invalidateKidsCache(sheetId);
+      return NextResponse.json({ success: true });
+    }
+
+    if (!(file instanceof File)) return NextResponse.json({ success: false, message: '缺少 XLSX 檔案' }, { status: 400 });
+    if (!file.name.toLowerCase().endsWith('.xlsx')) return NextResponse.json({ success: false, message: '請上傳 .xlsx 格式檔案' }, { status: 400 });
+    if (file.size > 5 * 1024 * 1024) return NextResponse.json({ success: false, message: 'XLSX 檔案不可超過 5 MB' }, { status: 413 });
 
     const rows = parseXlsx(Buffer.from(await file.arrayBuffer()));
     if (rows.length < 2) return NextResponse.json({ success: false, message: 'XLSX 只有標題，沒有可匯入的名單' }, { status: 400 });

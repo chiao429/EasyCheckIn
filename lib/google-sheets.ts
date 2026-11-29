@@ -607,6 +607,22 @@ export async function searchKidsAttendee(
 }
 
 // 兒童版簽到：依照兒童名單欄位配置更新 A:已到, B:到達時間
+export class KidsCheckInPendingError extends Error {
+  constructor() {
+    super('報到結果確認中，請先重新查詢報到狀態，避免重複送出。');
+  }
+}
+
+async function writeKidsCheckIn(write: () => Promise<unknown>) {
+  try {
+    await write();
+  } catch (error) {
+    const status = (error as { response?: { status?: number } })?.response?.status;
+    if (status && status < 500 && status !== 408) throw error;
+    throw new KidsCheckInPendingError();
+  }
+}
+
 export async function checkInKids(
   sheetId: string,
   identifier: string,
@@ -645,14 +661,14 @@ export async function checkInKids(
         second: '2-digit',
       });
 
-      await sheets.spreadsheets.values.update({
+      await writeKidsCheckIn(() => sheets.spreadsheets.values.update({
         spreadsheetId: sheetId,
         range: `A${targetRowNumber}:B${targetRowNumber}`,
         valueInputOption: 'RAW',
         requestBody: {
           values: [['TRUE', now]],
         },
-      });
+      }));
 
       kidsFullSheetCache.delete(sheetId);
       const cached = kidsSheetCache.get(sheetId);
@@ -734,14 +750,14 @@ export async function checkInKids(
     });
 
     const actualRowIndex = matchedIndex + 2;
-    await sheets.spreadsheets.values.update({
+    await writeKidsCheckIn(() => sheets.spreadsheets.values.update({
       spreadsheetId: sheetId,
       range: `A${actualRowIndex}:B${actualRowIndex}`,
       valueInputOption: 'RAW',
       requestBody: {
         values: [['TRUE', now]],
       },
-    });
+    }));
 
     const updatedRow = rows[matchedIndex];
     const 序號 = (updatedRow[4] || '').toString();
@@ -759,7 +775,7 @@ export async function checkInKids(
     };
   } catch (error) {
     console.error('Error during kids check-in:', error);
-    throw new Error('兒童簽到過程發生錯誤');
+    throw error;
   }
 }
 
@@ -895,10 +911,10 @@ export async function checkInKidsRows(
   }
 
   if (data.length > 0) {
-    await sheets.spreadsheets.values.batchUpdate({
+    await writeKidsCheckIn(() => sheets.spreadsheets.values.batchUpdate({
       spreadsheetId: sheetId,
       requestBody: { valueInputOption: 'RAW', data },
-    });
+    }));
     // 同步快取，避免 10 秒內查詢仍顯示未報到
     kidsFullSheetCache.delete(sheetId);
     const cached = kidsSheetCache.get(sheetId);

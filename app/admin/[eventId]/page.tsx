@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -18,6 +19,7 @@ import {
   Eye,
   EyeOff,
   Loader2,
+  ArrowLeft,
 } from 'lucide-react';
 
 const ADMIN_SESSION_KEY = 'easycheckin_admin_session';
@@ -686,6 +688,10 @@ export default function AdminPage() {
   if (!authenticated) {
     return (
       <div className="min-h-screen craft-field flex flex-col items-center justify-center p-4">
+        <Link href={configId ? `/activities?configId=${encodeURIComponent(configId)}` : '/activities'} className="mb-4 inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white/70 px-4 py-2 text-sm text-slate-700 transition-colors hover:bg-white">
+          <ArrowLeft className="h-4 w-4" />
+          返回活動列表
+        </Link>
         <Card className="w-full max-w-md shadow-xl mb-8">
           <CardHeader className="text-center space-y-2">
             <div className="mx-auto w-16 h-16 bg-slate-900 rounded-full flex items-center justify-center mb-2">
@@ -736,6 +742,10 @@ export default function AdminPage() {
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
+            <Link href={configId ? `/activities?configId=${encodeURIComponent(configId)}` : '/activities'} className="mb-3 inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white/70 px-4 py-2 text-sm text-slate-700 transition-colors hover:bg-white">
+              <ArrowLeft className="h-4 w-4" />
+              返回活動列表
+            </Link>
             <h1 className="text-3xl font-bold text-slate-900">活動管理後台</h1>
             <p className="text-slate-600 mt-1">活動 ID: {eventId}</p>
           </div>
@@ -782,7 +792,10 @@ export default function AdminPage() {
           </div>
         </div>
 
-        <AttendeeImport eventId={eventId} configId={configId} version="同工" />
+        <AttendeeImport eventId={eventId} configId={configId} version="同工" onCleared={() => {
+          setSearchResults([]);
+          void fetchAttendees('all');
+        }} />
 
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

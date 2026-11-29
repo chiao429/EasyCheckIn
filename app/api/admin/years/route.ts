@@ -1,7 +1,8 @@
-import { readActivityStates, saveActivityState } from '@/lib/activity-state';
+import { readActivityStates, saveActivityState, saveActivityVisibility } from '@/lib/activity-state';
 import { eventTypes } from '@/lib/event-types';
 import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidateTag } from 'next/cache';
 import { getGoogleSheetsClient } from '@/lib/google-sheets';
 import { isDriveConnected } from '@/lib/year-drive-oauth';
 import { activityBindings, createEventSheets, createYearActivitySheet, deleteDriveFiles, driveFolderId, hasYearAdminSession, makeYearAdminToken, readYearConfigs, registerLegacyConfigForQrCompatibility, registryConfigured, resolveYearEvent, validateYearConfig, YEAR_ADMIN_COOKIE } from '@/lib/year-registry';
@@ -80,6 +81,25 @@ export async function POST(request: NextRequest) {
         { range: `工作表1!A${row}`, values: [[name]] },
         { range: `工作表1!D${row}`, values: [[note]] },
       ] } });
+      revalidateTag('homepage-events');
+      return NextResponse.json({ success: true });
+    }
+    if (body.action === 'activity-visibility') {
+      const { visible } = body;
+      const eventId = String(body.eventId || '');
+      const configId = String(body.configId || '');
+      if (typeof visible !== 'boolean' || !eventId || !configId) {
+        return NextResponse.json({ success: false, message: '活動或顯示設定無效' }, { status: 400 });
+      }
+      const activity = await resolveYearEvent(eventId, configId);
+      if (!activity?.event.sheetId) return NextResponse.json({ success: false, message: '找不到活動' }, { status: 404 });
+      const { sheetId } = activity.event;
+      const state = (await readActivityStates(id)).get(`${eventId}:${sheetId}`);
+      if (activity.config.status === 'archived' || state === 'archived' || state === 'deleted') {
+        return NextResponse.json({ success: false, message: '已封存或刪除的活動不能變更前台顯示' }, { status: 409 });
+      }
+      await saveActivityVisibility(id, eventId, sheetId, visible);
+      revalidateTag('homepage-events');
       return NextResponse.json({ success: true });
     }
     if (body.action === 'activity-state') {
@@ -109,6 +129,7 @@ export async function POST(request: NextRequest) {
         }
       }
       await saveActivityState(id, eventId, activity.event.sheetId, state);
+      revalidateTag('homepage-events');
       return NextResponse.json({ success: true });
     }
     if (body.action === 'delete-config') {
@@ -235,6 +256,7 @@ export async function POST(request: NextRequest) {
       if (body.action === 'checkins') {
         if (typeof body.enabled !== 'boolean') return NextResponse.json({ success: false }, { status: 400 });
         await sheets.spreadsheets.values.update({ spreadsheetId: id, range: `年度設定!G${rowNumber}`, valueInputOption: 'RAW', requestBody: { values: [[body.enabled ? 'TRUE' : 'FALSE']] } });
+        revalidateTag('homepage-events');
         return NextResponse.json({ success: true });
       }
       const legacySheetId = process.env.GOOGLE_EVENT_CONFIG_SHEET_ID;
@@ -260,6 +282,7 @@ export async function POST(request: NextRequest) {
             { range: `年度設定!I${rowNumber}:J${rowNumber}`, values: [[new Date().toISOString(), bindings]] },
           ] },
         });
+        revalidateTag('homepage-events');
         return NextResponse.json({ success: validation.ok, validation }, { status: validation.ok ? 200 : 422 });
       }
       if (activeConfigId === configId) return NextResponse.json({ success: true, validation });
@@ -278,6 +301,7 @@ export async function POST(request: NextRequest) {
       } catch (error) {
         return NextResponse.json({ success: false, message: '無法確認啟用結果，請重新整理狀態後再操作' }, { status: 503 });
       }
+      revalidateTag('homepage-events');
       return NextResponse.json({ success: true, validation });
     }
     return NextResponse.json({ success: false, message: '不支援的操作' }, { status: 400 });

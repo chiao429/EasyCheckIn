@@ -3,9 +3,15 @@ import Link from 'next/link';
 import { CopyActivityEntry } from '@/components/ActivityActions';
 import { activityLinks, type ActivityLinkData } from '@/lib/activity-links';
 
-type ActivityCardData = ActivityLinkData & { name: string };
+type ActivityCardData = ActivityLinkData & { name: string; checkinOpen?: boolean };
 
-export function ActivityCard({ event, status, onlyActivity = false, actions }: { event: ActivityCardData; status?: string; onlyActivity?: boolean; actions?: ReactNode }) {
+export function ActivityCard({ event, status, onlyActivity = false, primaryAction, actions }: {
+  event: ActivityCardData;
+  status?: string;
+  onlyActivity?: boolean;
+  primaryAction?: ReactNode;
+  actions?: ReactNode;
+}) {
   const links = activityLinks(event);
   const isKids = event.version?.includes('兒童') || false;
   const type = isKids ? '兒童版' : '同工版';
@@ -19,15 +25,15 @@ export function ActivityCard({ event, status, onlyActivity = false, actions }: {
     <article className="craft-panel craft-event">
       <div className="craft-row">
         <div>
-          <p className={`craft-tag ${isKids ? 'craft-tag-kids' : ''}`}>{type}</p>
+          <p className="craft-tag">{type}</p>
           <h2>{event.name}</h2>
           {status && <p className="craft-muted">{status}</p>}
         </div>
-        {onlyActivity
-          ? <Link className="craft-primary" href={links.checkin}>開始報到</Link>
-          : <CopyActivityEntry href={onlyActivityHref} label="單一活動頁" activityName={event.name} className="craft-primary" buttonText="只顯示這個活動" />}
+        {primaryAction !== undefined ? primaryAction : onlyActivity && event.checkinOpen !== false && (
+          <Link className="craft-primary" href={links.checkin}>開始報到</Link>
+        )}
       </div>
-      <details className="craft-event-details">
+      <details className="craft-event-details" open={primaryAction === undefined}>
         <summary>活動功能</summary>
         <div className="craft-function-list">
           {[
@@ -36,6 +42,7 @@ export function ActivityCard({ event, status, onlyActivity = false, actions }: {
             { label: '即時現況', href: links.dashboard, description: '查看目前報到狀況' },
             ...(links.squad ? [{ label: '小隊長管理頁面', href: links.squad, description: '小隊長查看與管理小隊報到' }] : []),
             { label: '報到 QR Code', href: links.qr, copyHref: links.checkin, description: '開啟 QR Code 產製頁，複製參加者報到連結' },
+            ...(primaryAction !== undefined ? [{ label: '單一活動頁', href: onlyActivityHref, description: '開啟或複製單一活動的報到頁連結' }] : []),
           ].map(({ label, href, description, copyHref }) => (
             <div className="craft-function" key={label}>
               <div><h3>{label}</h3><p className="craft-muted">{description}</p></div>

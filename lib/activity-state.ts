@@ -7,18 +7,37 @@ export const activityStateLabel: Record<ActivityState, string> = {
   draft: '準備中', open: '報到開放', closed: '報到關閉', archived: '已封存', deleted: '已刪除',
 };
 
-export async function readActivityStates(registryId: string) {
+export async function readActivitySettings(registryId: string) {
   const response = await getGoogleSheetsClient().spreadsheets.values.get({ spreadsheetId: registryId, range });
   const states = new Map<string, ActivityState>();
+  const visibility = new Map<string, boolean>();
   for (const [eventId, sheetId, state] of response.data.values || []) {
-    if (Object.prototype.hasOwnProperty.call(activityStateLabel, state)) states.set(`${eventId}:${sheetId}`, state);
+    const key = `${eventId}:${sheetId}`;
+    if (state === 'visible' || state === 'hidden') visibility.set(key, state === 'visible');
+    else if (Object.prototype.hasOwnProperty.call(activityStateLabel, state)) states.set(key, state);
   }
-  return states;
+  return { states, visibility };
 }
 
-export async function saveActivityState(registryId: string, eventId: string, sheetId: string, state: ActivityState) {
+export async function readActivityStates(registryId: string) {
+  return (await readActivitySettings(registryId)).states;
+}
+
+export function visibleOnHomepage(state: ActivityState, checkinOpen: boolean, visibility?: boolean) {
+  return state !== 'archived' && state !== 'deleted' && (visibility ?? checkinOpen);
+}
+
+async function appendActivitySetting(registryId: string, eventId: string, sheetId: string, value: ActivityState | 'visible' | 'hidden') {
   await getGoogleSheetsClient().spreadsheets.values.append({
     spreadsheetId: registryId, range, valueInputOption: 'RAW', insertDataOption: 'OVERWRITE',
-    requestBody: { values: [[eventId, sheetId, state, new Date().toISOString()]] },
+    requestBody: { values: [[eventId, sheetId, value, new Date().toISOString()]] },
   });
+}
+
+export function saveActivityState(registryId: string, eventId: string, sheetId: string, state: ActivityState) {
+  return appendActivitySetting(registryId, eventId, sheetId, state);
+}
+
+export function saveActivityVisibility(registryId: string, eventId: string, sheetId: string, visible: boolean) {
+  return appendActivitySetting(registryId, eventId, sheetId, visible ? 'visible' : 'hidden');
 }

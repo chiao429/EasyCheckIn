@@ -1,32 +1,31 @@
-import { readActivityStates, type ActivityState } from '@/lib/activity-state';
+import { readActivitySettings, visibleOnHomepage } from '@/lib/activity-state';
 import { NextRequest, NextResponse } from 'next/server';
+import { unstable_cache } from 'next/cache';
 import { getGoogleSheetsClient, extractSheetIdFromUrl } from '@/lib/google-sheets';
 import { activityBindings, readYearConfigs, registryConfigured } from '@/lib/year-registry';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(req: NextRequest) {
+async function loadEvents(onlyEventId?: string, requestedConfigId?: string, homepage = false) {
   try {
-    const onlyEventId = req.nextUrl.searchParams.get('onlyEventId') || undefined;
-    const requestedConfigId = req.nextUrl.searchParams.get('configId') || undefined;
     let configSheetId = process.env.GOOGLE_EVENT_CONFIG_SHEET_ID;
     let publishedBindings: string | undefined;
     let configId: string | undefined;
-    let states: Map<string, ActivityState> | undefined;
+    let settings: Awaited<ReturnType<typeof readActivitySettings>> | undefined;
     let acceptsCheckins = true;
     let currentYear: { year: string; name: string; folderUrl: string } | null = null;
     if (registryConfigured()) {
       const registry = await readYearConfigs();
       const active = registry.configs.find((config) => config.configId === registry.activeConfigId);
-      const selected = onlyEventId && requestedConfigId
+      const selected = !homepage && onlyEventId && requestedConfigId
         ? registry.configs.find((config) => config.configId === requestedConfigId && ['active', 'validated', 'archived'].includes(config.status))
         : active;
-      if (!selected || (!onlyEventId && !['validated', 'active'].includes(selected.status))) {
-        return NextResponse.json({ success: false, message: '目前沒有已驗證的啟用年度' }, { status: 503 });
+      if (!selected || (homepage && !['validated', 'active'].includes(selected.status))) {
+        return { success: false, message: '目前沒有已驗證的啟用年度', status: 503 };
       }
       configSheetId = selected.configSheetId;
       acceptsCheckins = selected.acceptsCheckins;
-      states = await readActivityStates(registry.registryId);
+      settings = await readActivitySettings(registry.registryId);
       configId = selected.configId;
       currentYear = {
         year: selected.year,
@@ -37,10 +36,7 @@ export async function GET(req: NextRequest) {
     }
 
     if (!configSheetId) {
-      return NextResponse.json(
-        { success: false, message: 'GOOGLE_EVENT_CONFIG_SHEET_ID 未設定' },
-        { status: 500 }
-      );
+      return { success: false, message: 'GOOGLE_EVENT_CONFIG_SHEET_ID 未設定', status: 500 };
     }
 
     const sheets = getGoogleSheetsClient();
@@ -53,12 +49,12 @@ export async function GET(req: NextRequest) {
     const rows = response.data.values || [];
 
     if (configId && publishedBindings !== activityBindings(rows)) {
-      return NextResponse.json({ success: false, message: '活動對應已變更' }, { status: 503 });
+      return { success: false, message: '活動對應已變更', status: 503 };
     }
 
     const events = rows
       .filter((row) => row[2] && (!onlyEventId || String(row[2]) === onlyEventId))
-      .map((row) => {
+      .flatMap((row) => {
         const name = row[0] || '';
         const link = row[1] || '';
         const eventId = row[2] || '';
@@ -67,9 +63,13 @@ export async function GET(req: NextRequest) {
         const version = row[5] || '';
         const eventType = row[6] || '';
         const sheetId = extractSheetIdFromUrl(link);
+        const key = `${eventId}:${sheetId}`;
+        const state = settings?.states.get(key) || 'open';
+        const checkinOpen = acceptsCheckins && state === 'open';
+        if (state === 'deleted' || (homepage && !visibleOnHomepage(state, checkinOpen, settings?.visibility.get(key)))) return [];
 
-        return {
-          checkinOpen: acceptsCheckins && (states?.get(`${eventId}:${sheetId}`) || 'open') === 'open',
+        return [{
+          checkinOpen,
           eventId,
           name,
           sheetId,
@@ -77,16 +77,28 @@ export async function GET(req: NextRequest) {
           version,
           eventType,
           ...(configId ? { configId } : {}),
-        };
-      })
-      .filter(({ eventId, sheetId }) => states?.get(`${eventId}:${sheetId}`) !== 'deleted');
+        }];
+      });
 
-    return NextResponse.json({ success: true, data: events, currentYear, configSheetId });
+    return { success: true, data: events, currentYear, configSheetId };
   } catch (error) {
     console.error('Events list API error:', error);
-    return NextResponse.json(
-      { success: false, message: '載入活動設定時發生錯誤' },
-      { status: 500 }
-    );
+    return { success: false, message: '載入活動設定時發生錯誤', status: 500 };
   }
+}
+
+const loadCachedHomepageEvents = unstable_cache(
+  () => loadEvents(undefined, undefined, true),
+  ['homepage-events'],
+  { revalidate: 20, tags: ['homepage-events'] },
+);
+
+export async function GET(req: NextRequest) {
+  const onlyEventId = req.nextUrl.searchParams.get('onlyEventId') || undefined;
+  const requestedConfigId = req.nextUrl.searchParams.get('configId') || undefined;
+  const homepage = !onlyEventId || req.nextUrl.searchParams.get('homepage') === '1';
+  const result = homepage
+    ? await loadCachedHomepageEvents()
+    : await loadEvents(onlyEventId, requestedConfigId);
+  return NextResponse.json(result, { status: result.success ? 200 : result.status });
 }

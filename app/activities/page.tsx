@@ -1,8 +1,9 @@
-import { ActivityActions, CopyActivityEntry, EditActivity, PrintActivityCode } from '@/components/ActivityActions';
-import { activityStateLabel, readActivityStates } from '@/lib/activity-state';
+import { ActivityActions, ActivityVisibility, CopyActivityEntry, EditActivity, PrintActivityCode } from '@/components/ActivityActions';
+import { activityStateLabel, readActivitySettings, visibleOnHomepage } from '@/lib/activity-state';
 import Link from 'next/link';
 import QRCode from 'qrcode';
 import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { CraftNav } from '@/components/CraftNav';
 import { activityLinks } from '@/lib/activity-links';
 import { extractSheetIdFromUrl, getGoogleSheetsClient } from '@/lib/google-sheets';
@@ -13,8 +14,13 @@ import { ActivityCard } from '@/components/ActivityCard';
 export const dynamic = 'force-dynamic';
 
 export default async function ActivitiesPage({ searchParams }: {
-  searchParams: { configId?: string; eventId?: string; onlyEventId?: string; tab?: string };
+  searchParams: { configId?: string; eventId?: string; onlyEventId?: string; tab?: string; view?: string };
 }) {
+  if (searchParams.view === 'public') return <PublicActivityList />;
+  if (searchParams.eventId && searchParams.tab !== 'qr') {
+    const query = searchParams.configId ? `?configId=${encodeURIComponent(searchParams.configId)}` : '';
+    redirect(`/activities${query}`);
+  }
   const isAdmin = await hasYearAdminSession();
   if (!isAdmin && searchParams.tab !== 'qr') return <PublicActivityList onlyEventId={searchParams.onlyEventId} />;
   if (!isAdmin && !registryConfigured()) return <PublicActivityList />;
@@ -27,7 +33,7 @@ export default async function ActivitiesPage({ searchParams }: {
       spreadsheetId: config.configSheetId, range: '工作表1!A2:G',
     })).data.values || [] : [];
     if (config && config.publishedBindings !== activityBindings(rows)) throw new Error('活動對應已變更');
-    const states = await readActivityStates(registryId);
+    const { states, visibility } = await readActivitySettings(registryId);
     const events = rows.filter((row) => row[2] && row[1]).map((row) => ({
       eventId: String(row[2]), name: String(row[0]), version: String(row[5] || ''),
       note: String(row[3] || ''), eventType: String(row[6] || ''), sheetId: extractSheetIdFromUrl(row[1]), configId: config?.configId,
@@ -37,11 +43,10 @@ export default async function ActivitiesPage({ searchParams }: {
       return state === 'open' && !config?.acceptsCheckins ? 'closed' : state;
     };
     const visibleEvents = events.filter((event) => stateOf(event) !== 'deleted' && (isAdmin || stateOf(event) === 'open') && (!searchParams.onlyEventId || event.eventId === searchParams.onlyEventId));
-    const selected = visibleEvents.find((event) => event.eventId === searchParams.eventId);
+    const selected = searchParams.tab === 'qr' ? visibleEvents.find((event) => event.eventId === searchParams.eventId) : undefined;
     const links = selected ? activityLinks(selected) : null;
-    const qrSelected = searchParams.tab === 'qr';
     let qr: string | undefined;
-    if (links && qrSelected) {
+    if (links) {
       const host = headers().get('host');
       const local = host?.startsWith('localhost:') || host?.startsWith('127.0.0.1:');
       const base = process.env.NEXT_PUBLIC_BASE_URL || `${local ? 'http' : 'https'}://${host}`;
@@ -50,26 +55,13 @@ export default async function ActivitiesPage({ searchParams }: {
 
     const listUrl = config ? `/activities?configId=${encodeURIComponent(config.configId)}` : '/activities';
     return <main className="craft">
-      <CraftNav working />
+      <CraftNav working={isAdmin} />
       <section className="craft-content">
         {selected && links ? <>
           <Link className="craft-ghost mb-5" href={listUrl}>返回活動列表</Link>
           <p className="craft-muted">{config?.year} · {selected.eventType || (selected.version?.includes('兒童') ? '兒童版' : '同工版')}</p>
           <h1>{selected.name}</h1>
           <p className="craft-muted mt-2">{activityStateLabel[stateOf(selected)]}</p>
-          <div className="craft-panel mt-6">
-            <h2>活動入口</h2>
-            <div className="craft-actions mt-4">
-              <Link className="craft-primary" href={links.admin}>名單與出席</Link>
-              <Link className="craft-ghost" href={links.checkin}>{links.squad ? '家長自行報到' : '自行簽到'}</Link>
-              <Link className="craft-ghost" href={links.assistance}>協助報到</Link>
-              {links.squad && <Link className="craft-ghost" href={links.squad}>我的小隊</Link>}
-              <Link className="craft-ghost" href={links.dashboard}>即時現況</Link>
-              <Link className="craft-ghost" href={`${listUrl}&eventId=${encodeURIComponent(selected.eventId)}&tab=qr`}>報到 QR Code</Link>
-            </div>
-          </div>
-          {isAdmin && config && config.status !== 'archived' && <ActivityActions eventId={selected.eventId} configId={config.configId} open={stateOf(selected) === 'open'} deleteOnly={stateOf(selected) === 'archived'} />}
-          {isAdmin && config && <EditActivity eventId={selected.eventId} configId={config.configId} name={selected.name} note={selected.note} />}
           {qr && <div className="craft-panel mt-4">
             <h2>參加者報到 QR Code</h2>
             <img className="craft-qr" src={qr} width="320" height="320" alt="參加者報到 QR Code" />
@@ -104,7 +96,20 @@ export default async function ActivitiesPage({ searchParams }: {
             <button className="craft-ghost">查看活動</button>
           </form>
           <div className="craft-list">
-            {visibleEvents.map((event) => <ActivityCard key={event.eventId} event={event} status={activityStateLabel[stateOf(event)]} onlyActivity={Boolean(searchParams.onlyEventId)} actions={config && config.status !== 'archived' && <ActivityActions eventId={event.eventId} configId={config.configId} open={stateOf(event) === 'open'} deleteOnly />} />)}
+            {visibleEvents.map((event) => {
+              const state = stateOf(event);
+              return <ActivityCard key={event.eventId} event={event} status={activityStateLabel[state]}
+                primaryAction={config && config.status !== 'archived' && state !== 'archived' ? <ActivityVisibility
+                  eventId={event.eventId} configId={config.configId}
+                  visible={visibleOnHomepage(state, state === 'open', visibility.get(`${event.eventId}:${event.sheetId}`))} /> : null}
+                actions={config && <>
+                  <Link className="craft-ghost mt-4" href={activityLinks(event).checkin}>{event.version.includes('兒童') ? '家長自行報到' : '自行簽到'}</Link>
+                  {config.status !== 'archived' && <ActivityActions eventId={event.eventId} configId={config.configId}
+                    open={state === 'open'} deleteOnly={state === 'archived'} />}
+                  <EditActivity eventId={event.eventId} configId={config.configId} name={event.name} note={event.note} />
+                </>}
+              />;
+            })}
             {!visibleEvents.length && <p className="craft-muted">{config ? '此年度設定尚無活動。' : '請選擇已驗證的年度設定。'}</p>}
           </div>
         </> : <PublicActivityList />}
@@ -112,6 +117,6 @@ export default async function ActivitiesPage({ searchParams }: {
       {qr && selected && <section className="craft-print-only"><h1>{selected.name}</h1><img src={qr} width="320" height="320" alt="參加者報到 QR Code" /></section>}
     </main>;
   } catch {
-    return <main className="craft"><CraftNav working /><section className="craft-content"><p role="alert">無法載入活動，請重新整理或檢查年度設定。</p></section></main>;
+    return <main className="craft"><CraftNav working={isAdmin} /><section className="craft-content"><p role="alert">無法載入活動，請重新整理或檢查年度設定。</p></section></main>;
   }
 }

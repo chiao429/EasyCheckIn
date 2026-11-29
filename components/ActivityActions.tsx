@@ -1,18 +1,53 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
+import { Loader2 } from 'lucide-react';
+
+export function ActivityVisibility({ eventId, configId, visible }: { eventId: string; configId: string; visible: boolean }) {
+  const router = useRouter();
+  const [saving, setSaving] = useState(false);
+  const [refreshing, startTransition] = useTransition();
+  const [message, setMessage] = useState('');
+
+  async function changeVisibility() {
+    setSaving(true);
+    setMessage('');
+    try {
+      const response = await fetch('/api/admin/years', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'activity-visibility', eventId, configId, visible: !visible }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || '無法更新前台顯示');
+      startTransition(() => router.refresh());
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '無法更新前台顯示');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <div className="grid justify-items-start gap-2">
+    <button type="button" className={visible ? 'craft-ghost !rounded-full !bg-slate-100 !font-bold hover:!bg-slate-200' : 'craft-primary'}
+      disabled={saving || refreshing} onClick={() => void changeVisibility()}>
+      {saving || refreshing ? '更新中…' : visible ? '隱藏這個活動' : '顯示這個活動'}
+    </button>
+    {message && <p className="text-sm text-red-700" role="alert">{message}</p>}
+  </div>;
+}
 
 export function ActivityActions({ eventId, configId, open, deleteOnly = false }: { eventId: string; configId: string; open: boolean; deleteOnly?: boolean }) {
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
+  const [pendingState, setPendingState] = useState<string | null>(null);
+  const busy = pendingState !== null;
   const [message, setMessage] = useState('');
 
   async function change(state: 'open' | 'closed' | 'archived' | 'deleted') {
     if (state === 'archived' && !window.confirm('封存後會停止報到，並保留出席紀錄。確定封存？')) return;
     if (state === 'deleted' && !window.confirm('確定刪除這個活動？活動將從列表移除並停止報到，出席名單和操作紀錄會保留。')) return;
-    setBusy(true);
+    setPendingState(state);
     setMessage('');
     try {
       const response = await fetch('/api/admin/years', {
@@ -26,7 +61,7 @@ export function ActivityActions({ eventId, configId, open, deleteOnly = false }:
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '無法更新活動狀態');
     } finally {
-      setBusy(false);
+      setPendingState(null);
     }
   }
 
@@ -35,7 +70,10 @@ export function ActivityActions({ eventId, configId, open, deleteOnly = false }:
       {open ? '關閉報到' : '開放報到'}
     </button>
     <button className="craft-ghost" disabled={busy} onClick={() => void change('archived')}>封存活動</button></>}
-    <button className="craft-ghost text-red-700" disabled={busy} onClick={() => void change('deleted')}>刪除活動</button>
+    <button className="craft-ghost gap-2 text-red-700" disabled={busy} onClick={() => void change('deleted')}>
+      {pendingState === 'deleted' && <Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />}
+      <span role="status">{pendingState === 'deleted' ? '正在刪除…' : '刪除活動'}</span>
+    </button>
     {message && <p role="alert">{message}</p>}
   </div>;
 }

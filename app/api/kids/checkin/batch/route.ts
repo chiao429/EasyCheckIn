@@ -1,3 +1,5 @@
+import { KidsSheetBusyError, withKidsSheetWrite } from '@/lib/kids-checkin-redis';
+import { KidsCheckInPendingError } from '@/lib/google-sheets';
 import { NextRequest, NextResponse } from 'next/server';
 import { checkInKidsRows, logManagerAction } from '@/lib/google-sheets';
 import { resolveRequestedActivity } from '@/lib/year-registry';
@@ -25,11 +27,11 @@ export async function POST(request: NextRequest) {
     }
     const isValid = (t: { rowIndex: number; 姓名: string }) =>
       Number.isInteger(t.rowIndex) && t.rowIndex >= 2 && typeof t.姓名 === 'string';
-    const { checkedIn, markedAbsent, skipped } = await checkInKidsRows(
+    const { checkedIn, markedAbsent, skipped } = await withKidsSheetWrite(sheetId, () => checkInKidsRows(
       sheetId,
       targets.filter(isValid),
       (Array.isArray(absentTargets) ? absentTargets : []).filter(isValid)
-    );
+    ));
 
     if (eventId) {
       for (const c of checkedIn) {
@@ -74,6 +76,12 @@ export async function POST(request: NextRequest) {
       skipped,
     });
   } catch (error) {
+    if (error instanceof KidsSheetBusyError) {
+      return NextResponse.json({ success: false, message: error.message }, { status: 409 });
+    }
+    if (error instanceof KidsCheckInPendingError) {
+      return NextResponse.json({ success: false, pending: true, message: error.message }, { status: 202 });
+    }
     console.error('Kids batch check-in API error:', error);
     return NextResponse.json({ success: false, message: '多人訪問系統中，請稍後10秒再重試' }, { status: 500 });
   }

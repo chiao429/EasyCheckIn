@@ -1,3 +1,5 @@
+import { KidsSheetBusyError, withKidsSheetWrite } from '@/lib/kids-checkin-redis';
+import { KidsCheckInPendingError } from '@/lib/google-sheets';
 import { NextRequest, NextResponse } from 'next/server';
 import { checkInKids, logManagerAction } from '@/lib/google-sheets';
 import { resolveRequestedActivity } from '@/lib/year-registry';
@@ -57,7 +59,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = await checkInKids(sheetId, identifier, rowIndex);
+    const result = await withKidsSheetWrite(sheetId, () => checkInKids(sheetId, identifier, rowIndex));
 
     if (eventId) {
       try {
@@ -78,6 +80,12 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(result);
   } catch (error) {
+    if (error instanceof KidsSheetBusyError) {
+      return NextResponse.json({ success: false, message: error.message }, { status: 409 });
+    }
+    if (error instanceof KidsCheckInPendingError) {
+      return NextResponse.json({ success: false, pending: true, message: error.message }, { status: 202 });
+    }
     console.error('Kids check-in API error:', error);
     const BUSY_MESSAGE = '多人訪問系統中，請稍後10秒再重試';
 
