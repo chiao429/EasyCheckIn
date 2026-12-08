@@ -1,3 +1,4 @@
+import { activityWording } from '@/lib/activity-wording';
 import { ActivityActions, ActivityVisibility, CopyActivityEntry, EditActivity, PrintActivityCode } from '@/components/ActivityActions';
 import { activityStateLabel, readActivitySettings, visibleOnHomepage } from '@/lib/activity-state';
 import Link from 'next/link';
@@ -61,9 +62,9 @@ export default async function ActivitiesPage({ searchParams }: {
           <Link className="craft-ghost mb-5" href={listUrl}>返回活動列表</Link>
           <p className="craft-muted">{config?.year} · {selected.eventType || (selected.version?.includes('兒童') ? '兒童版' : '同工版')}</p>
           <h1>{selected.name}</h1>
-          <p className="craft-muted mt-2">{activityStateLabel[stateOf(selected)]}</p>
+          <p className="craft-muted mt-2">{activityWording(activityStateLabel[stateOf(selected)], selected.eventType === '回家')}</p>
           {qr && <div className="craft-panel mt-4">
-            <h2>參加者報到 QR Code</h2>
+            <h2>{activityWording('參加者報到 QR Code', selected.eventType === '回家')}</h2>
             <img className="craft-qr" src={qr} width="320" height="320" alt="參加者報到 QR Code" />
             <div className="craft-actions"><a className="craft-primary" href={qr} download="check-in-qr.png">下載 QR Code</a><PrintActivityCode /></div>
             <div className="craft-list">
@@ -99,13 +100,16 @@ export default async function ActivitiesPage({ searchParams }: {
             {visibleEvents.map((event) => {
               const state = stateOf(event);
               return <ActivityCard key={event.eventId} event={event} status={activityStateLabel[state]}
-                primaryAction={config && config.status !== 'archived' && state !== 'archived' ? <ActivityVisibility
+                primaryAction={config ? <div className="craft-actions">
+                  {config.status !== 'archived' && state !== 'archived' && <ActivityVisibility
                   eventId={event.eventId} configId={config.configId}
-                  visible={visibleOnHomepage(state, state === 'open', visibility.get(`${event.eventId}:${event.sheetId}`))} /> : null}
+                  visible={visibleOnHomepage(state, state === 'open', visibility.get(`${event.eventId}:${event.sheetId}`))} />}
+                  <ActivityActions eventId={event.eventId} configId={config.configId} home={event.eventType === '回家'} open={state === 'open'} deleteOnly />
+                </div> : null}
                 actions={config && <>
-                  <Link className="craft-ghost mt-4" href={activityLinks(event).checkin}>{event.version.includes('兒童') ? '家長自行報到' : '自行簽到'}</Link>
-                  {config.status !== 'archived' && <ActivityActions eventId={event.eventId} configId={config.configId}
-                    open={state === 'open'} deleteOnly={state === 'archived'} />}
+                  <Link className="craft-ghost mt-4" href={activityLinks(event).checkin}>{activityWording(event.version.includes('兒童') ? '家長自行報到' : '自行簽到', event.eventType === '回家')}</Link>
+                  {config.status !== 'archived' && state !== 'archived' && <ActivityActions eventId={event.eventId} configId={config.configId}
+                    home={event.eventType === '回家'} open={state === 'open'} hideDelete />}
                   <EditActivity eventId={event.eventId} configId={config.configId} name={event.name} note={event.note} />
                 </>}
               />;

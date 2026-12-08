@@ -1,5 +1,7 @@
 'use client';
 
+import { useActivityWording } from '@/components/useActivityWording';
+
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -47,6 +49,7 @@ interface Attendee {
 }
 
 export default function AdminPage() {
+  const wording = useActivityWording();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -293,15 +296,15 @@ export default function AdminPage() {
 
       const data = await response.json();
       if (data.success) {
-        setTestResult(`✅ 測試簽到成功：${data.data?.序號 || ''} ${data.data?.姓名 || ''}（${data.data?.到達時間 || ''}）`);
+        setTestResult(wording(`✅ 測試簽到成功：${data.data?.序號 || ''} ${data.data?.姓名 || ''}（${data.data?.到達時間 || ''}）`));
         const backendFilter: 'all' | 'checked' | 'unchecked' =
           activeTab === 'checked' ? 'checked' : activeTab === 'unchecked' ? 'unchecked' : 'all';
         fetchAttendees(backendFilter);
       } else {
-        setTestResult(`❌ 測試簽到失敗：${data.message || '未知錯誤'}`);
+        setTestResult(wording(`❌ 測試簽到失敗：${data.message || '未知錯誤'}`));
       }
     } catch (error) {
-      setTestResult('❌ 測試簽到發生錯誤，請稍後再試');
+      setTestResult(wording('❌ 測試簽到發生錯誤，請稍後再試'));
       console.error('Test check-in error:', error);
     } finally {
       setTestLoading(false);
@@ -600,7 +603,7 @@ export default function AdminPage() {
     const csv = [
       headerRow,
       ...data.map((a) => {
-        const status = a.已到 === 'TRUE' ? '已簽到' : a.已到 === 'CANCELLED' ? '取消' : '未簽到';
+        const status = a.已到 === 'TRUE' ? wording('已簽到') : a.已到 === 'CANCELLED' ? '取消' : wording('未簽到');
         const extraValues = extraHeaders.map((h) => {
           const field = a.詳細欄位?.find((f) => f.標題.trim() === h);
           return field?.值 ?? '';
@@ -807,15 +810,14 @@ export default function AdminPage() {
             <CardContent>
               <div className="text-2xl font-bold">{stats.total}</div>
               <p className="text-xs text-muted-foreground mt-1">
-                應到人數（已簽到＋未簽到，不含不會出席）：
-                <span className="font-semibold ml-1">{stats.total - stats.cancelled}</span>
+                {wording("\n                應到人數（已簽到＋未簽到，不含不會出席）：\n                ")}<span className="font-semibold ml-1">{stats.total - stats.cancelled}</span>
               </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">已簽到</CardTitle>
+              <CardTitle className="text-sm font-medium">{wording("已簽到")}</CardTitle>
               <UserCheck className="h-4 w-4 text-green-600" />
             </CardHeader>
             <CardContent>
@@ -828,7 +830,7 @@ export default function AdminPage() {
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">未簽到</CardTitle>
+              <CardTitle className="text-sm font-medium">{wording("未簽到")}</CardTitle>
               <UserX className="h-4 w-4 text-red-600" />
             </CardHeader>
             <CardContent>
@@ -841,7 +843,7 @@ export default function AdminPage() {
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">不會出席</CardTitle>
+              <CardTitle className="text-sm font-medium">{wording("不會出席")}</CardTitle>
               <UserX className="h-4 w-4 text-amber-600" />
             </CardHeader>
             <CardContent>
@@ -874,7 +876,7 @@ export default function AdminPage() {
                     checked={activeTab === 'checked'}
                     onChange={() => handleTabChange('checked')}
                   />
-                  <span>已簽到</span>
+                  <span>{wording("已簽到")}</span>
                 </label>
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
@@ -884,7 +886,7 @@ export default function AdminPage() {
                     checked={activeTab === 'unchecked'}
                     onChange={() => handleTabChange('unchecked')}
                   />
-                  <span>未簽到</span>
+                  <span>{wording("未簽到")}</span>
                 </label>
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
@@ -894,7 +896,7 @@ export default function AdminPage() {
                     checked={activeTab === 'cancelled'}
                     onChange={() => handleTabChange('cancelled')}
                   />
-                  <span>不會出席（不會來）</span>
+                  <span>{wording("不會出席（不會來）")}</span>
                 </label>
                 <Button
                   variant={activeTab === 'search' ? 'default' : 'outline'}
@@ -993,8 +995,7 @@ export default function AdminPage() {
                           {attendee.已到 === 'TRUE' ? (
                             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
                               <UserCheck className="w-3 h-3 mr-1" />
-                              已簽到
-                            </span>
+                              {wording("\n                              已簽到\n                            ")}</span>
                           ) : attendee.已到 === '晚到' ? (
                             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-100 text-sky-800">
                               <UserX className="w-3 h-3 mr-1" />
@@ -1008,8 +1009,7 @@ export default function AdminPage() {
                           ) : (
                             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
                               <UserX className="w-3 h-3 mr-1" />
-                              未簽到
-                            </span>
+                              {wording("\n                              未簽到\n                            ")}</span>
                           )}
                         </td>
                         {extraHeaders.map((h) => {
@@ -1033,8 +1033,7 @@ export default function AdminPage() {
                                 onClick={() => handleRowCancelCheckIn(attendee)}
                                 disabled={rowActionLoading === (attendee.序號 || attendee.姓名) + '-cancel'}
                               >
-                                取消簽到
-                              </Button>
+                                {wording("\n                                取消簽到\n                              ")}</Button>
                             )}
                             {attendee.已到 === 'CANCELLED' && (
                               <Button
@@ -1044,8 +1043,7 @@ export default function AdminPage() {
                                 onClick={() => handleRowCancelCheckIn(attendee)}
                                 disabled={rowActionLoading === (attendee.序號 || attendee.姓名) + '-cancel'}
                               >
-                                恢復為未簽到
-                              </Button>
+                                {wording("\n                                恢復為未簽到\n                              ")}</Button>
                             )}
                             {attendee.已到 !== 'TRUE' && attendee.已到 !== 'CANCELLED' && (
                               <Button

@@ -1,5 +1,7 @@
 'use client';
 
+import { useActivityWording } from '@/components/useActivityWording';
+
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -22,6 +24,7 @@ interface Attendee {
 }
 
 export default function ManagerPage() {
+  const wording = useActivityWording();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -181,14 +184,14 @@ export default function ManagerPage() {
       });
       const data = await response.json();
       if (data.success) {
-        setMessage('✅ 已由工作人員代為簽到');
+        setMessage(wording('✅ 已由工作人員代為簽到'));
         await refreshSelected(selected.序號 || selected.姓名);
       } else {
-        setMessage(`❌ 簽到失敗：${data.message || '未知錯誤'}`);
+        setMessage(wording(`❌ 簽到失敗：${data.message || '未知錯誤'}`));
       }
     } catch (error) {
       console.error('Manager check-in error:', error);
-      setMessage('❌ 代為簽到時發生錯誤');
+      setMessage(wording('❌ 代為簽到時發生錯誤'));
     } finally {
       setActionLoading(false);
     }
@@ -287,14 +290,14 @@ export default function ManagerPage() {
       });
       const data = await response.json();
       if (data.success) {
-        setMessage('✅ 已取消簽到，可請對方重新簽到');
+        setMessage(wording('✅ 已取消簽到，可請對方重新簽到'));
         await refreshSelected(selected.序號 || selected.姓名);
       } else {
-        setMessage(`❌ 取消簽到失敗：${data.message || '未知錯誤'}`);
+        setMessage(wording(`❌ 取消簽到失敗：${data.message || '未知錯誤'}`));
       }
     } catch (error) {
       console.error('Manager cancel check-in error:', error);
-      setMessage('❌ 取消簽到時發生錯誤');
+      setMessage(wording('❌ 取消簽到時發生錯誤'));
     } finally {
       setActionLoading(false);
     }
@@ -340,15 +343,13 @@ export default function ManagerPage() {
     if (attendee.已到 === 'TRUE') {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-          <UserCheck className="w-3 h-3 mr-1" /> 已簽到
-        </span>
+          <UserCheck className="w-3 h-3 mr-1" /> {wording(" 已簽到\n        ")}</span>
       );
     }
     if (attendee.已到 === '晚到') {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-100 text-sky-800">
-          <UserX className="w-3 h-3 mr-1" /> 晚到（尚未簽到）
-        </span>
+          <UserX className="w-3 h-3 mr-1" /> {wording(" 晚到（尚未簽到）\n        ")}</span>
       );
     }
     if (attendee.已到 === 'CANCELLED') {
@@ -360,8 +361,7 @@ export default function ManagerPage() {
     }
     return (
       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-800">
-        <UserX className="w-3 h-3 mr-1" /> 未簽到
-      </span>
+        <UserX className="w-3 h-3 mr-1" /> {wording(" 未簽到\n      ")}</span>
     );
   };
 
@@ -372,8 +372,7 @@ export default function ManagerPage() {
           <CardHeader>
             <CardTitle className="text-2xl">Manager（現場工作人員工具）</CardTitle>
             <CardDescription>
-              給現場工作人員使用的簡易控管介面，用來協助查詢與調整簽到狀態。
-            </CardDescription>
+              {wording("\n              給現場工作人員使用的簡易控管介面，用來協助查詢與調整簽到狀態。\n            ")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
@@ -423,7 +422,7 @@ export default function ManagerPage() {
                           序號：{selected.序號}｜姓名：{selected.姓名}
                         </p>
                         <p className="text-xs text-slate-600 mt-1">
-                          簽到時間：{selected.到達時間 || '尚未簽到'}
+                          {wording("\n                          簽到時間：")}{selected.到達時間 || wording('尚未簽到')}
                         </p>
                       </div>
                       {getStatusLabel(selected)}
@@ -438,8 +437,7 @@ export default function ManagerPage() {
                           onClick={handleManagerCheckIn}
                           disabled={actionLoading}
                         >
-                          代為簽到
-                        </Button>
+                          {wording("\n                          代為簽到\n                        ")}</Button>
                       )}
 
                       {selected.已到 !== 'TRUE' && selected.已到 !== 'CANCELLED' && (
@@ -464,8 +462,7 @@ export default function ManagerPage() {
                           onClick={handleCancelCheckIn}
                           disabled={actionLoading}
                         >
-                          取消簽到（允許重簽）
-                        </Button>
+                          {wording("\n                          取消簽到（允許重簽）\n                        ")}</Button>
                       )}
 
                       {selected.已到 !== 'TRUE' && selected.已到 !== 'CANCELLED' && (
@@ -488,8 +485,7 @@ export default function ManagerPage() {
                           onClick={handleCancelCheckIn}
                           disabled={actionLoading}
                         >
-                          恢復為未簽到
-                        </Button>
+                          {wording("\n                          恢復為未簽到\n                        ")}</Button>
                       )}
 
                       {/* 詳細資訊按鈕 */}
@@ -539,7 +535,7 @@ export default function ManagerPage() {
 
                 {/* 訊息提示 */}
                 {message && staffName.trim() && (
-                  <p className="text-xs text-slate-700 whitespace-pre-line mt-2">{message}</p>
+                  <p className="text-xs text-slate-700 whitespace-pre-line mt-2">{wording(message)}</p>
                 )}
               </>
             )}

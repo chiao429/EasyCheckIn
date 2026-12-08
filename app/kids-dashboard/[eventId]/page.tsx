@@ -1,5 +1,7 @@
 'use client';
 
+import { useActivityWording } from '@/components/useActivityWording';
+
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -25,6 +27,7 @@ const LIST_MODES = ['all', 'checked', 'cancelled', 'unchecked', 'contacted', 'to
 type ListMode = (typeof LIST_MODES)[number];
 
 export default function KidsDashboardPage() {
+  const wording = useActivityWording();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -293,9 +296,8 @@ export default function KidsDashboardPage() {
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
             <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-stone-950">
-              兒童出席狀況儀表板
-            </h1>
-            <p className="text-sm text-stone-700 mt-1">即時觀看兒童出席狀況</p>
+              {wording("\n              兒童出席狀況儀表板\n            ")}</h1>
+            <p className="text-sm text-stone-700 mt-1">{wording("即時觀看兒童出席狀況")}</p>
           </div>
           <div className="flex flex-col items-end gap-2">
             <div className="flex items-center gap-2">
@@ -360,8 +362,7 @@ export default function KidsDashboardPage() {
               <div className="flex flex-col gap-1">
                 <div className="text-xs text-stone-600">總人數：{total}</div>
                 <CardTitle className="text-base md:text-lg font-medium text-white">
-                  兒童應出席人數
-                </CardTitle>
+                  {wording("\n                  兒童應出席人數\n                ")}</CardTitle>
               </div>
               <Users className="h-4 w-4 text-stone-700" />
             </CardHeader>
@@ -369,7 +370,7 @@ export default function KidsDashboardPage() {
               <div className="text-5xl md:text-6xl font-extrabold text-stone-950 text-right leading-tight">
                 {effectiveTotalForRate}
               </div>
-              <p className="text-xs text-stone-700 mt-1">點擊查看兒童名單（不含不會出席）</p>
+              <p className="text-xs text-stone-700 mt-1">{wording("點擊查看兒童名單（不含不會出席）")}</p>
             </CardContent>
           </Card>
 
@@ -383,14 +384,14 @@ export default function KidsDashboardPage() {
             onClick={() => handleStatCardClick('checked')}
           >
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-base md:text-lg font-medium text-white">已報到</CardTitle>
+              <CardTitle className="text-base md:text-lg font-medium text-white">{wording("已報到")}</CardTitle>
               <UserCheck className="h-4 w-4 text-emerald-200" />
             </CardHeader>
             <CardContent>
               <div className="text-5xl md:text-6xl font-extrabold text-emerald-100 text-right leading-tight">
                 {checked}
               </div>
-              <p className="text-xs text-emerald-100 mt-1">點擊查看已報到兒童</p>
+              <p className="text-xs text-emerald-100 mt-1">{wording("點擊查看已報到兒童")}</p>
             </CardContent>
           </Card>
 
@@ -404,14 +405,14 @@ export default function KidsDashboardPage() {
             onClick={() => handleStatCardClick('unchecked')}
           >
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-base md:text-lg font-medium text-white">尚未簽到</CardTitle>
+              <CardTitle className="text-base md:text-lg font-medium text-white">{wording("尚未簽到")}</CardTitle>
               <UserX className="h-4 w-4 text-red-200" />
             </CardHeader>
             <CardContent>
               <div className="text-5xl md:text-6xl font-extrabold text-red-100 text-right leading-tight">
                 {unchecked}
               </div>
-              <p className="text-xs text-red-100 mt-1">點擊查看尚未報到兒童</p>
+              <p className="text-xs text-red-100 mt-1">{wording("點擊查看尚未報到兒童")}</p>
             </CardContent>
           </Card>
 
@@ -425,21 +426,21 @@ export default function KidsDashboardPage() {
             onClick={() => handleStatCardClick('cancelled')}
           >
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-base md:text-lg font-medium text-white">不會出席</CardTitle>
+              <CardTitle className="text-base md:text-lg font-medium text-white">{wording("不會出席")}</CardTitle>
               <Ban className="h-4 w-4 text-amber-200" />
             </CardHeader>
             <CardContent>
               <div className="text-5xl md:text-6xl font-extrabold text-amber-100 text-right leading-tight">
                 {cancelled}
               </div>
-              <p className="text-xs text-amber-100 mt-1">點擊查看不會出席兒童</p>
+              <p className="text-xs text-amber-100 mt-1">{wording("點擊查看不會出席兒童")}</p>
             </CardContent>
           </Card>
 
           <Card className="cursor-default transition-shadow hover:shadow-md bg-white/80 border border-stone-200">
             <CardHeader className="space-y-1 pb-2">
-              <CardTitle className="text-sm font-medium text-white">聯繫狀態（未報到）</CardTitle>
-              <p className="text-[11px] text-stone-600">只統計尚未報到、未標記不會出席的名單</p>
+              <CardTitle className="text-sm font-medium text-white">{wording("聯繫狀態（未報到）")}</CardTitle>
+              <p className="text-[11px] text-stone-600">{wording("只統計尚未報到、未標記不會出席的名單")}</p>
             </CardHeader>
             <CardContent>
               <div className="flex flex-col gap-1 text-sm">
@@ -490,11 +491,11 @@ export default function KidsDashboardPage() {
                   ${listMode === 'toContact' && 'text-amber-200'}`}
               >
                 {listMode === 'all' && '全部兒童名單'}
-                {listMode === 'checked' && '已報到兒童名單'}
-                {listMode === 'unchecked' && '尚未報到兒童名單'}
-                {listMode === 'cancelled' && '不會出席兒童名單'}
-                {listMode === 'contacted' && '已聯繫（尚未報到）兒童名單'}
-                {listMode === 'toContact' && '待聯繫（尚未報到）兒童名單'}
+                {listMode === 'checked' && wording('已報到兒童名單')}
+                {listMode === 'unchecked' && wording('尚未報到兒童名單')}
+                {listMode === 'cancelled' && wording('不會出席兒童名單')}
+                {listMode === 'contacted' && wording('已聯繫（尚未報到）兒童名單')}
+                {listMode === 'toContact' && wording('待聯繫（尚未報到）兒童名單')}
               </CardTitle>
               <div className="mt-2 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                 {listMode === 'unchecked' && (
@@ -548,12 +549,12 @@ export default function KidsDashboardPage() {
                     ${listMode === 'contacted' && 'text-emerald-300'}
                     ${listMode === 'toContact' && 'text-amber-300'}`}
                 >
-                  {listMode === 'all' && '顯示所有兒童名單（包含已報到、未報到與不會出席）'}
-                  {listMode === 'checked' && '顯示目前已報到的兒童'}
-                  {listMode === 'unchecked' && '顯示目前尚未報到的兒童'}
-                  {listMode === 'cancelled' && '顯示已標記不會出席的兒童'}
-                  {listMode === 'contacted' && '顯示尚未報到、已經聯繫過的兒童'}
-                  {listMode === 'toContact' && '顯示尚未報到、還沒聯繫的兒童'}
+                  {listMode === 'all' && wording('顯示所有兒童名單（包含已報到、未報到與不會出席）')}
+                  {listMode === 'checked' && wording('顯示目前已報到的兒童')}
+                  {listMode === 'unchecked' && wording('顯示目前尚未報到的兒童')}
+                  {listMode === 'cancelled' && wording('顯示已標記不會出席的兒童')}
+                  {listMode === 'contacted' && wording('顯示尚未報到、已經聯繫過的兒童')}
+                  {listMode === 'toContact' && wording('顯示尚未報到、還沒聯繫的兒童')}
                 </p>
               </div>
             </CardHeader>
@@ -600,24 +601,24 @@ export default function KidsDashboardPage() {
                             </div>
                             <div className="flex items-center gap-2">
                               {listMode === 'checked' && (
-                                <span className="text-[11px] text-emerald-300">已報到</span>
+                                <span className="text-[11px] text-emerald-300">{wording("已報到")}</span>
                               )}
                               {(listMode === 'unchecked' || listMode === 'contacted' || listMode === 'toContact') && (
-                                <span className="text-[11px] text-stone-600">未報到</span>
+                                <span className="text-[11px] text-stone-600">{wording("未報到")}</span>
                               )}
                               {listMode === 'cancelled' && (
-                                <span className="text-[11px] text-amber-300">不會出席</span>
+                                <span className="text-[11px] text-amber-300">{wording("不會出席")}</span>
                               )}
                               {listMode === 'all' && (
                                 <span className="text-[11px] font-semibold">
                                   {a.已到 === 'TRUE' && (
-                                    <span className="text-emerald-300">已報到</span>
+                                    <span className="text-emerald-300">{wording("已報到")}</span>
                                   )}
                                   {a.已到 === 'CANCELLED' && (
-                                    <span className="text-amber-300">不會出席</span>
+                                    <span className="text-amber-300">{wording("不會出席")}</span>
                                   )}
                                   {a.已到 !== 'TRUE' && a.已到 !== 'CANCELLED' && (
-                                    <span className="text-stone-700">未報到</span>
+                                    <span className="text-stone-700">{wording("未報到")}</span>
                                   )}
                                 </span>
                               )}
@@ -725,8 +726,7 @@ export default function KidsDashboardPage() {
           <CardHeader>
             <CardTitle className="text-base font-semibold text-white tracking-wide flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              兒童出席與未出席概況
-            </CardTitle>
+              {wording("\n              兒童出席與未出席概況\n            ")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -747,14 +747,13 @@ export default function KidsDashboardPage() {
                     />
                     <div className="absolute inset-5 rounded-full bg-white flex flex-col items-center justify-center border border-stone-200">
                       <span className="text-[11px] uppercase tracking-wide text-stone-600">
-                        出席率
-                      </span>
+                        {wording("\n                        出席率\n                      ")}</span>
                       <span className="text-xl font-semibold text-white">
                         {rate.toFixed(1)}%
                       </span>
                     </div>
                   </div>
-                  <p className="mt-3 text-xs text-stone-700 text-center">目前已報到兒童比例</p>
+                  <p className="mt-3 text-xs text-stone-700 text-center">{wording("目前已報到兒童比例")}</p>
                 </div>
               </div>
 
@@ -781,8 +780,7 @@ export default function KidsDashboardPage() {
                     })()}
                     <div className="absolute inset-5 rounded-full bg-white flex flex-col items-center justify-center border border-stone-200">
                       <span className="text-[11px] uppercase tracking-wide text-stone-600">
-                        尚未簽到率
-                      </span>
+                        {wording("\n                        尚未簽到率\n                      ")}</span>
                       <span className="text-xl font-semibold text-white">
                         {effectiveTotalForRate > 0
                           ? ((unchecked / effectiveTotalForRate) * 100).toFixed(1)
@@ -818,8 +816,7 @@ export default function KidsDashboardPage() {
                     })()}
                     <div className="absolute inset-5 rounded-full bg-white flex flex-col items-center justify-center border border-stone-200">
                       <span className="text-[11px] uppercase tracking-wide text-stone-600">
-                        不會出席率
-                      </span>
+                        {wording("\n                        不會出席率\n                      ")}</span>
                       <span className="text-xl font-semibold text-white">
                         {effectiveTotalForRate > 0
                           ? ((cancelled / effectiveTotalForRate) * 100).toFixed(1)
@@ -828,23 +825,23 @@ export default function KidsDashboardPage() {
                       </span>
                     </div>
                   </div>
-                  <p className="mt-3 text-xs text-stone-700 text-center">已標記不會出席的兒童比例</p>
+                  <p className="mt-3 text-xs text-stone-700 text-center">{wording("已標記不會出席的兒童比例")}</p>
                 </div>
               </div>
             </div>
 
             <div className="space-y-3 text-xs text-stone-800">
               <p className="leading-relaxed">
-                目前兒童出席率為{' '}
+                {wording("\n                目前兒童出席率為")}{' '}
                 <span className="text-emerald-300 font-semibold">{rate.toFixed(1)}%</span>
-                ，尚未簽到約{' '}
+                {wording("\n                ，尚未簽到約")}{' '}
                 <span className="text-stone-800 font-semibold">
                   {effectiveTotalForRate > 0
                     ? ((unchecked / effectiveTotalForRate) * 100).toFixed(1)
                     : '0.0'}
                   %
                 </span>
-                ，不會出席約{' '}
+                {wording("\n                ，不會出席約")}{' '}
                 <span className="text-amber-300 font-semibold">
                   {effectiveTotalForRate > 0
                     ? ((cancelled / effectiveTotalForRate) * 100).toFixed(1)
@@ -856,15 +853,15 @@ export default function KidsDashboardPage() {
               <div className="flex flex-wrap items-center gap-4 text-[13px]">
                 <div className="flex items-center gap-1">
                   <span className="w-3 h-3 rounded-full bg-emerald-400" />
-                  <span>已報到兒童人數：{checked}</span>
+                  <span>{wording("已報到兒童人數：")}{checked}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   <span className="w-3 h-3 rounded-full bg-slate-400" />
-                  <span>尚未報到兒童人數：{unchecked}</span>
+                  <span>{wording("尚未報到兒童人數：")}{unchecked}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   <span className="w-3 h-3 rounded-full bg-amber-300" />
-                  <span>已標記不會出席兒童人數：{cancelled}</span>
+                  <span>{wording("已標記不會出席兒童人數：")}{cancelled}</span>
                 </div>
               </div>
             </div>

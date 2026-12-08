@@ -1,5 +1,7 @@
 'use client';
 
+import { useActivityWording } from '@/components/useActivityWording';
+
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -23,6 +25,7 @@ interface Attendee {
 }
 
 export default function KidsAdminPage() {
+  const wording = useActivityWording();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -468,7 +471,7 @@ export default function KidsAdminPage() {
             </Link>
             <h1 className="text-3xl font-bold text-slate-900">兒童活動管理後台</h1>
             <p className="text-slate-600 mt-1">活動 ID: {eventId}</p>
-            <p className="text-xs text-slate-500 mt-2">後台僅供檢視，無法進行簽到、標記晚到、聯繫等操作</p>
+            <p className="text-xs text-slate-500 mt-2">{wording("後台僅供檢視，無法進行簽到、標記晚到、聯繫等操作")}</p>
           </div>
           <div className="flex flex-wrap gap-2 justify-end">
             {activitySheetUrl && (
@@ -532,8 +535,7 @@ export default function KidsAdminPage() {
             <CardContent>
               <div className="text-2xl font-bold">{stats.total}</div>
               <p className="text-xs text-muted-foreground mt-1">
-                應到人數（已簽到＋未簽到，不含不會出席）：
-                <span className="font-semibold ml-1">{stats.total - stats.cancelled}</span>
+                {wording("\n                應到人數（已簽到＋未簽到，不含不會出席）：\n                ")}<span className="font-semibold ml-1">{stats.total - stats.cancelled}</span>
               </p>
             </CardContent>
           </Card>
@@ -545,7 +547,7 @@ export default function KidsAdminPage() {
             onClick={() => handleTabChange('checked')}
           >
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">已簽到</CardTitle>
+              <CardTitle className="text-sm font-medium">{wording("已簽到")}</CardTitle>
               <UserCheck className="h-4 w-4 text-green-600" />
             </CardHeader>
             <CardContent>
@@ -563,7 +565,7 @@ export default function KidsAdminPage() {
             onClick={() => handleTabChange('unchecked')}
           >
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">未簽到</CardTitle>
+              <CardTitle className="text-sm font-medium">{wording("未簽到")}</CardTitle>
               <UserX className="h-4 w-4 text-red-600" />
             </CardHeader>
             <CardContent>
@@ -581,7 +583,7 @@ export default function KidsAdminPage() {
             onClick={() => handleTabChange('cancelled')}
           >
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">不會出席</CardTitle>
+              <CardTitle className="text-sm font-medium">{wording("不會出席")}</CardTitle>
               <UserX className="h-4 w-4 text-amber-600" />
             </CardHeader>
             <CardContent>
@@ -591,8 +593,8 @@ export default function KidsAdminPage() {
 
           <Card className="cursor-default transition-shadow hover:shadow-md">
             <CardHeader className="space-y-1 pb-2">
-              <CardTitle className="text-sm font-medium">聯繫狀態（未報到）</CardTitle>
-              <CardDescription className="text-xs">只統計尚未報到、未標記不會出席的名單</CardDescription>
+              <CardTitle className="text-sm font-medium">{wording("聯繫狀態（未報到）")}</CardTitle>
+              <CardDescription className="text-xs">{wording("只統計尚未報到、未標記不會出席的名單")}</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex flex-col gap-1 text-sm">
@@ -692,18 +694,15 @@ export default function KidsAdminPage() {
                                 {attendee.已到 === 'TRUE' ? (
                                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
                                     <UserCheck className="w-3 h-3 mr-1" />
-                                    已簽到
-                                  </span>
+                                    {wording("\n                                    已簽到\n                                  ")}</span>
                                 ) : attendee.已到 === 'CANCELLED' ? (
                                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
                                     <UserX className="w-3 h-3 mr-1" />
-                                    不會出席
-                                  </span>
+                                    {wording("\n                                    不會出席\n                                  ")}</span>
                                 ) : (
                                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
                                     <UserX className="w-3 h-3 mr-1" />
-                                    未簽到
-                                  </span>
+                                    {wording("\n                                    未簽到\n                                  ")}</span>
                                 )}
                               </td>
                               {detailHeaders.map((header) => <td key={header} className="p-3 whitespace-nowrap">{detailsBySerial.get(attendee.序號)?.find((field) => field.標題 === header)?.值 || '-'}</td>)}
@@ -719,8 +718,7 @@ export default function KidsAdminPage() {
                                         rowActionLoading === (attendee.序號 || attendee.姓名) + '-cancel'
                                       }
                                     >
-                                      取消簽到
-                                    </Button>
+                                      {wording("\n                                      取消簽到\n                                    ")}</Button>
                                   )}
                                   {attendee.已到 === 'CANCELLED' && (
                                     <Button
@@ -732,8 +730,7 @@ export default function KidsAdminPage() {
                                         rowActionLoading === (attendee.序號 || attendee.姓名) + '-cancel'
                                       }
                                     >
-                                      恢復為未簽到
-                                    </Button>
+                                      {wording("\n                                      恢復為未簽到\n                                    ")}</Button>
                                   )}
                                   {attendee.已到 !== 'TRUE' && attendee.已到 !== 'CANCELLED' && (
                                     <Button
@@ -746,8 +743,7 @@ export default function KidsAdminPage() {
                                         (attendee.序號 || attendee.姓名) + '-cancelled'
                                       }
                                     >
-                                      標記為不會出席
-                                    </Button>
+                                      {wording("\n                                      標記為不會出席\n                                    ")}</Button>
                                   )}
                                 </div>
                               </td>
@@ -818,10 +814,9 @@ export default function KidsAdminPage() {
         {/* 壓力測試面板（兒童版） */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">壓力測試（兒童簽到 API）</CardTitle>
+            <CardTitle className="text-lg">{wording("壓力測試（兒童簽到 API）")}</CardTitle>
             <CardDescription>
-              連續呼叫兒童簽到 API（使用虛擬序號，不會改動名單），用來測試 Google Sheets 與流量保護機制。
-            </CardDescription>
+              {wording("\n              連續呼叫兒童簽到 API（使用虛擬序號，不會改動名單），用來測試 Google Sheets 與流量保護機制。\n            ")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -871,7 +866,7 @@ export default function KidsAdminPage() {
         {/* 實際寫入測試面板（兒童版） */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">實際寫入測試（兒童簽到）</CardTitle>
+            <CardTitle className="text-lg">{wording("實際寫入測試（兒童簽到）")}</CardTitle>
             <CardDescription>
               只在指定測試活動寫入 LOADTEST-數字的假名單，並直接回讀 Google Sheets。
             </CardDescription>
@@ -879,7 +874,7 @@ export default function KidsAdminPage() {
           <CardContent className="space-y-4">
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <div className="flex items-center gap-2">
-                <span>簽到筆數</span>
+                <span>{wording("簽到筆數")}</span>
                 <select value={randomWriteCount} onChange={(e) => setRandomWriteCount(Number(e.target.value))} disabled={randomWriteRunning}>
                   {[5, 10, 20].map(count => <option key={count} value={count}>{count} 並行</option>)}
                 </select>
@@ -893,7 +888,7 @@ export default function KidsAdminPage() {
                 <RefreshCw
                   className={`w-4 h-4 mr-2 ${randomWriteRunning ? 'animate-spin text-emerald-600' : ''}`}
                 />
-                {randomWriteRunning ? '執行中...' : '開始實際簽到測試'}
+                {randomWriteRunning ? '執行中...' : wording('開始實際簽到測試')}
               </Button>
             </div>
 
@@ -904,8 +899,7 @@ export default function KidsAdminPage() {
                 </p>
               )}
               <p className="text-[11px] text-red-600">
-                注意：這個測試會「真的」替名單中的兒童簽到，請只在測試用試算表或可接受修改的名單上執行，避免影響正式活動紀錄。
-              </p>
+                {wording("\n                注意：這個測試會「真的」替名單中的兒童簽到，請只在測試用試算表或可接受修改的名單上執行，避免影響正式活動紀錄。\n              ")}</p>
             </div>
           </CardContent>
         </Card>

@@ -1,5 +1,7 @@
 'use client';
 
+import { useActivityWording } from '@/components/useActivityWording';
+
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -18,6 +20,7 @@ interface Attendee {
 }
 
 export default function KidsCheckPage() {
+  const wording = useActivityWording();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -424,8 +427,7 @@ export default function KidsCheckPage() {
             <CardContent>
               <div className="text-2xl font-bold">{stats.total}</div>
               <p className="text-xs text-muted-foreground mt-1">
-                應到人數（已報到＋未報到，不含不會出席）：
-                <span className="font-semibold ml-1">{stats.expected}</span>
+                {wording("\n                應到人數（已報到＋未報到，不含不會出席）：\n                ")}<span className="font-semibold ml-1">{stats.expected}</span>
               </p>
             </CardContent>
           </Card>
@@ -437,7 +439,7 @@ export default function KidsCheckPage() {
             onClick={() => handleTabChange('checked')}
           >
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">已報到</CardTitle>
+              <CardTitle className="text-sm font-medium">{wording("已報到")}</CardTitle>
               <UserCheck className="h-4 w-4 text-green-600" />
             </CardHeader>
             <CardContent>
@@ -455,7 +457,7 @@ export default function KidsCheckPage() {
             onClick={() => handleTabChange('unchecked')}
           >
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">未報到</CardTitle>
+              <CardTitle className="text-sm font-medium">{wording("未報到")}</CardTitle>
               <UserX className="h-4 w-4 text-red-600" />
             </CardHeader>
             <CardContent>
@@ -473,7 +475,7 @@ export default function KidsCheckPage() {
             onClick={() => handleTabChange('cancelled')}
           >
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">不會出席</CardTitle>
+              <CardTitle className="text-sm font-medium">{wording("不會出席")}</CardTitle>
               <UserX className="h-4 w-4 text-amber-600" />
             </CardHeader>
             <CardContent>
@@ -486,8 +488,8 @@ export default function KidsCheckPage() {
 
           <Card>
             <CardHeader className="space-y-1 pb-2">
-              <CardTitle className="text-sm font-medium">聯繫狀態（未報到）</CardTitle>
-              <CardDescription className="text-xs">只統計尚未報到、未標記不會出席的名單</CardDescription>
+              <CardTitle className="text-sm font-medium">{wording("聯繫狀態（未報到）")}</CardTitle>
+              <CardDescription className="text-xs">{wording("只統計尚未報到、未標記不會出席的名單")}</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex flex-col gap-1 text-sm">
@@ -624,23 +626,20 @@ export default function KidsCheckPage() {
                                 {attendee.已到 === 'TRUE' ? (
                                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
                                     <UserCheck className="w-3 h-3 mr-1" />
-                                    已報到
-                                  </span>
+                                    {wording("\n                                    已報到\n                                  ")}</span>
                                 ) : attendee.已到 === 'CANCELLED' ? (
                                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
                                     <UserX className="w-3 h-3 mr-1" />
-                                    不會出席
-                                  </span>
+                                    {wording("\n                                    不會出席\n                                  ")}</span>
                                 ) : (
                                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
                                     <UserX className="w-3 h-3 mr-1" />
-                                    未報到
-                                  </span>
+                                    {wording("\n                                    未報到\n                                  ")}</span>
                                 )}
                               </td>
                               <td className="p-3">
                                 {attendee.已到 === 'TRUE' ? (
-                                  <span className="text-xs text-slate-400">已報到</span>
+                                  <span className="text-xs text-slate-400">{wording("已報到")}</span>
                                 ) : attendee.已到 === 'CANCELLED' ? (
                                   <span className="text-xs text-slate-400">-</span>
                                 ) : attendee.需要聯繫 === 'TRUE' ? (
@@ -689,8 +688,7 @@ export default function KidsCheckPage() {
                                         rowActionLoading === (attendee.序號 || attendee.姓名) + '-cancel'
                                       }
                                     >
-                                      取消報到
-                                    </Button>
+                                      {wording("\n                                      取消報到\n                                    ")}</Button>
                                   )}
                                   {attendee.已到 === 'CANCELLED' && (
                                     <Button
@@ -702,8 +700,7 @@ export default function KidsCheckPage() {
                                         rowActionLoading === (attendee.序號 || attendee.姓名) + '-cancel'
                                       }
                                     >
-                                      恢復為未報到
-                                    </Button>
+                                      {wording("\n                                      恢復為未報到\n                                    ")}</Button>
                                   )}
                                   {attendee.已到 !== 'TRUE' && attendee.已到 !== 'CANCELLED' && (
                                     <Button
@@ -716,8 +713,7 @@ export default function KidsCheckPage() {
                                         (attendee.序號 || attendee.姓名) + '-cancelled'
                                       }
                                     >
-                                      標記為不會出席
-                                    </Button>
+                                      {wording("\n                                      標記為不會出席\n                                    ")}</Button>
                                   )}
                                   {attendee.已到 !== 'TRUE' && attendee.已到 !== 'CANCELLED' && (
                                     <Button

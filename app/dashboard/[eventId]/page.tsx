@@ -1,5 +1,7 @@
 'use client';
 
+import { useActivityWording } from '@/components/useActivityWording';
+
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -22,6 +24,7 @@ interface Attendee {
 }
 
 export default function DashboardPage() {
+  const wording = useActivityWording();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -433,8 +436,8 @@ export default function DashboardPage() {
       <div className="max-w-6xl mx-auto space-y-6 flex-1">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
-            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-stone-950">出席狀況儀表板</h1>
-            <p className="text-sm text-stone-700 mt-1">即時出席概況畫面</p>
+            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-stone-950">{wording("出席狀況儀表板")}</h1>
+            <p className="text-sm text-stone-700 mt-1">{wording("即時出席概況畫面")}</p>
           </div>
           <div className="flex flex-col items-end gap-2">
             <div className="flex items-center gap-2">
@@ -479,7 +482,7 @@ export default function DashboardPage() {
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <div className="flex flex-col gap-1">
                 <div className="text-xs text-stone-600">總人數：{total}</div>
-                <CardTitle className="text-base md:text-lg font-medium text-white">應出席人數</CardTitle>
+                <CardTitle className="text-base md:text-lg font-medium text-white">{wording("應出席人數")}</CardTitle>
               </div>
               <Users className="h-4 w-4 text-stone-700" />
             </CardHeader>
@@ -487,7 +490,7 @@ export default function DashboardPage() {
               <div className="text-5xl md:text-6xl font-extrabold text-stone-950 text-right leading-tight">
                 {effectiveTotalForRate}
               </div>
-              <p className="text-xs text-stone-700 mt-1">點擊查看應出席名單（不含不會來）</p>
+              <p className="text-xs text-stone-700 mt-1">{wording("點擊查看應出席名單（不含不會來）")}</p>
             </CardContent>
           </Card>
 
@@ -508,7 +511,7 @@ export default function DashboardPage() {
               <div className="text-5xl md:text-6xl font-extrabold text-emerald-100 text-right leading-tight">
                 {checked}
               </div>
-              <p className="text-xs text-emerald-100 mt-1">點擊查看已簽到名單</p>
+              <p className="text-xs text-emerald-100 mt-1">{wording("點擊查看已簽到名單")}</p>
             </CardContent>
           </Card>
 
@@ -522,7 +525,7 @@ export default function DashboardPage() {
             onClick={() => handleStatCardClick('unchecked')}
           >
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-base md:text-lg font-medium text-white">尚未簽到人數</CardTitle>
+              <CardTitle className="text-base md:text-lg font-medium text-white">{wording("尚未簽到人數")}</CardTitle>
               <UserX className="h-4 w-4 text-red-200" />
             </CardHeader>
             <CardContent>
@@ -530,7 +533,7 @@ export default function DashboardPage() {
                 {unchecked}
               </div>
               <p className="text-xs text-red-200 mt-1">
-                點擊查看名單 · 未簽到 {Math.max(unchecked - lateCount, 0)} 人 / 晚到 {lateCount} 人
+                {wording("\n                點擊查看名單 · 未簽到 ")}{Math.max(unchecked - lateCount, 0)} 人 / 晚到 {lateCount} 人
               </p>
             </CardContent>
           </Card>
@@ -545,14 +548,14 @@ export default function DashboardPage() {
             onClick={() => handleStatCardClick('cancelled')}
           >
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-base md:text-lg font-medium text-white">不會出席人數</CardTitle>
+              <CardTitle className="text-base md:text-lg font-medium text-white">{wording("不會出席人數")}</CardTitle>
               <Ban className="h-4 w-4 text-amber-200" />
             </CardHeader>
             <CardContent>
               <div className="text-5xl md:text-6xl font-extrabold text-amber-100 text-right leading-tight">
                 {cancelled}
               </div>
-              <p className="text-xs text-amber-100 mt-1">點擊查看不會出席名單</p>
+              <p className="text-xs text-amber-100 mt-1">{wording("點擊查看不會出席名單")}</p>
             </CardContent>
           </Card>
         </div>
@@ -574,9 +577,9 @@ export default function DashboardPage() {
                   ${listMode === 'cancelled' && 'text-amber-200'}`}
               >
                 {listMode === 'all' && '全部名單'}
-                {listMode === 'checked' && '已簽到名單'}
-                {listMode === 'unchecked' && '尚未簽到名單'}
-                {listMode === 'cancelled' && '不會出席名單'}
+                {listMode === 'checked' && wording('已簽到名單')}
+                {listMode === 'unchecked' && wording('尚未簽到名單')}
+                {listMode === 'cancelled' && wording('不會出席名單')}
               </CardTitle>
               <div className="mt-2 flex flex-col gap-3">
                 <div className="flex flex-col md:flex-row w-full items-stretch md:items-center gap-2">
@@ -663,10 +666,10 @@ export default function DashboardPage() {
                   ${listMode === 'unchecked' && 'text-red-300'}
                   ${listMode === 'cancelled' && 'text-amber-300'}`}
               >
-                {listMode === 'all' && '顯示所有應出席的參加者（包含已簽到、未簽到與不會出席標記）'}
-                {listMode === 'checked' && '顯示所有目前已經完成簽到的參加者'}
-                {listMode === 'unchecked' && '顯示所有目前尚未完成簽到的參加者'}
-                {listMode === 'cancelled' && '顯示所有已標記為不會出席的參加者'}
+                {listMode === 'all' && wording('顯示所有應出席的參加者（包含已簽到、未簽到與不會出席標記）')}
+                {listMode === 'checked' && wording('顯示所有目前已經完成簽到的參加者')}
+                {listMode === 'unchecked' && wording('顯示所有目前尚未完成簽到的參加者')}
+                {listMode === 'cancelled' && wording('顯示所有已標記為不會出席的參加者')}
               </p>
               </div>
             </CardHeader>
@@ -702,33 +705,33 @@ export default function DashboardPage() {
                           </div>
                           <div className="flex items-center gap-2">
                             {listMode === 'checked' && (
-                              <span className="text-[11px] text-emerald-300">已簽到</span>
+                              <span className="text-[11px] text-emerald-300">{wording("已簽到")}</span>
                             )}
                             {listMode === 'unchecked' && (
                               <span className="text-[11px] font-semibold">
                                 {a.已到 === '晚到' ? (
                                   <span className="text-sky-300">晚到</span>
                                 ) : (
-                                  <span className="text-stone-600">未簽到</span>
+                                  <span className="text-stone-600">{wording("未簽到")}</span>
                                 )}
                               </span>
                             )}
                             {listMode === 'cancelled' && (
-                              <span className="text-[11px] text-amber-300">不會出席</span>
+                              <span className="text-[11px] text-amber-300">{wording("不會出席")}</span>
                             )}
                             {listMode === 'all' && (
                               <span className="text-[11px] font-semibold">
                                 {a.已到 === 'TRUE' && (
-                                  <span className="text-emerald-300">已簽到</span>
+                                  <span className="text-emerald-300">{wording("已簽到")}</span>
                                 )}
                                 {a.已到 === '晚到' && (
                                   <span className="text-sky-300">晚到</span>
                                 )}
                                 {a.已到 === 'CANCELLED' && (
-                                  <span className="text-amber-300">不會出席</span>
+                                  <span className="text-amber-300">{wording("不會出席")}</span>
                                 )}
                                 {a.已到 !== 'TRUE' && a.已到 !== 'CANCELLED' && a.已到 !== '晚到' && (
-                                  <span className="text-stone-700">未簽到</span>
+                                  <span className="text-stone-700">{wording("未簽到")}</span>
                                 )}
                               </span>
                             )}
@@ -856,9 +859,8 @@ export default function DashboardPage() {
           <CardHeader>
             <CardTitle className="text-base font-semibold text-white tracking-wide flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              出席與未出席概況
-            </CardTitle>
-            <p className="text-xs text-stone-600">用圓餅圖快速掌握目前出席、尚未簽到與不會出席的比例</p>
+              {wording("\n              出席與未出席概況\n            ")}</CardTitle>
+            <p className="text-xs text-stone-600">{wording("用圓餅圖快速掌握目前出席、尚未簽到與不會出席的比例")}</p>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -879,13 +881,13 @@ export default function DashboardPage() {
                       }}
                     />
                     <div className="absolute inset-5 rounded-full bg-white flex flex-col items-center justify-center border border-stone-200">
-                      <span className="text-[11px] uppercase tracking-wide text-stone-600">出席率</span>
+                      <span className="text-[11px] uppercase tracking-wide text-stone-600">{wording("出席率")}</span>
                       <span className="text-xl font-semibold text-white">
                         {rate.toFixed(1)}%
                       </span>
                     </div>
                   </div>
-                  <p className="mt-3 text-xs text-stone-700 text-center">目前已簽到</p>
+                  <p className="mt-3 text-xs text-stone-700 text-center">{wording("目前已簽到")}</p>
                 </div>
               </div>
 
@@ -912,7 +914,7 @@ export default function DashboardPage() {
                       );
                     })()}
                     <div className="absolute inset-5 rounded-full bg-white flex flex-col items-center justify-center border border-stone-200">
-                      <span className="text-[11px] uppercase tracking-wide text-stone-600">尚未簽到率</span>
+                      <span className="text-[11px] uppercase tracking-wide text-stone-600">{wording("尚未簽到率")}</span>
                       <span className="text-xl font-semibold text-white">
                         {effectiveTotalForRate > 0
                           ? ((unchecked / effectiveTotalForRate) * 100).toFixed(1)
@@ -948,7 +950,7 @@ export default function DashboardPage() {
                       );
                     })()}
                     <div className="absolute inset-5 rounded-full bg-white flex flex-col items-center justify-center border border-stone-200">
-                      <span className="text-[11px] uppercase tracking-wide text-stone-600">不會出席率</span>
+                      <span className="text-[11px] uppercase tracking-wide text-stone-600">{wording("不會出席率")}</span>
                       <span className="text-xl font-semibold text-white">
                         {effectiveTotalForRate > 0
                           ? ((cancelled / effectiveTotalForRate) * 100).toFixed(1)
@@ -964,16 +966,15 @@ export default function DashboardPage() {
 
             <div className="space-y-3 text-xs text-stone-800">
               <p className="leading-relaxed">
-                目前出席率為{' '}
-                <span className="text-emerald-300 font-semibold">{rate.toFixed(1)}%</span>，
-                尚未簽到約{' '}
+                {wording("\n                目前出席率為")}{' '}
+                <span className="text-emerald-300 font-semibold">{rate.toFixed(1)}%</span>{wording("，\n                尚未簽到約")}{' '}
                 <span className="text-stone-800 font-semibold">
                   {effectiveTotalForRate > 0
                     ? ((unchecked / effectiveTotalForRate) * 100).toFixed(1)
                     : '0.0'}
                   %
                 </span>
-                ，不會出席約{' '}
+                {wording("\n                ，不會出席約")}{' '}
                 <span className="text-amber-300 font-semibold">
                   {effectiveTotalForRate > 0
                     ? ((cancelled / effectiveTotalForRate) * 100).toFixed(1)
@@ -985,17 +986,17 @@ export default function DashboardPage() {
               <div className="flex flex-wrap items-center gap-4 text-[13px]">
                 <div className="flex items-center gap-1">
                   <span className="w-3 h-3 rounded-full bg-emerald-400" />
-                  <span>已簽到（實到人數）：{checked}</span>
+                  <span>{wording("已簽到（實到人數）：")}{checked}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   <span className="w-3 h-3 rounded-full bg-slate-400" />
                   <span>
-                    尚未簽到人數：{Math.max(unchecked - lateCount, 0)}（晚到 {lateCount}）
+                    {wording("\n                    尚未簽到人數：")}{Math.max(unchecked - lateCount, 0)}（晚到 {lateCount}）
                   </span>
                 </div>
                 <div className="flex items-center gap-1">
                   <span className="w-3 h-3 rounded-full bg-amber-300" />
-                  <span>不會出席人數：{cancelled}</span>
+                  <span>{wording("不會出席人數：")}{cancelled}</span>
                 </div>
               </div>
             </div>
@@ -1009,7 +1010,7 @@ export default function DashboardPage() {
               <span className="w-2 h-2 rounded-full bg-blue-400 animate-pulse" />
               聯絡組比例分布
             </CardTitle>
-            <p className="text-xs text-stone-600">顯示各聯絡組的已出席與未出席人數分布</p>
+            <p className="text-xs text-stone-600">{wording("顯示各聯絡組的已出席與未出席人數分布")}</p>
           </CardHeader>
           <CardContent className="space-y-4">
             {contactGroupArray.length === 0 ? (
@@ -1040,10 +1041,8 @@ export default function DashboardPage() {
             <div className="pt-3 border-t border-stone-200">
               <p className="text-xs text-stone-700">
                 共有 <span className="font-semibold text-blue-300">{contactGroupArray.length}</span> 個聯絡組，
-                總計 <span className="font-semibold text-emerald-300">{checked}</span> 人已簽到、
-                <span className="font-semibold text-sky-300">{lateCount}</span> 人晚到、
-                <span className="font-semibold text-red-300">{Math.max(unchecked - lateCount, 0)}</span> 人未簽到
-              </p>
+                總計 <span className="font-semibold text-emerald-300">{checked}</span> {wording(" 人已簽到、\n                ")}<span className="font-semibold text-sky-300">{lateCount}</span> 人晚到、
+                <span className="font-semibold text-red-300">{Math.max(unchecked - lateCount, 0)}</span> {wording(" 人未簽到\n              ")}</p>
             </div>
           </CardContent>
         </Card>

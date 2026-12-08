@@ -1,3 +1,4 @@
+import { activityWording } from '@/lib/activity-wording';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { CopyActivityEntry } from '@/components/ActivityActions';
@@ -13,6 +14,7 @@ export function ActivityCard({ event, status, onlyActivity = false, primaryActio
   actions?: ReactNode;
 }) {
   const links = activityLinks(event);
+  const wording = (value: string) => activityWording(value, event.eventType === '回家');
   const isKids = event.version?.includes('兒童') || false;
   const type = isKids ? '兒童版' : '同工版';
   const onlyActivityParams = new URLSearchParams();
@@ -27,10 +29,10 @@ export function ActivityCard({ event, status, onlyActivity = false, primaryActio
         <div>
           <p className="craft-tag">{type}</p>
           <h2>{event.name}</h2>
-          {status && <p className="craft-muted">{status}</p>}
+          {status && <p className="craft-muted">{wording(status)}</p>}
         </div>
         {primaryAction !== undefined ? primaryAction : onlyActivity && event.checkinOpen !== false && (
-          <Link className="craft-primary" href={links.checkin}>開始報到</Link>
+          <Link className="craft-primary" href={links.checkin}>{wording('開始報到')}</Link>
         )}
       </div>
       <details className="craft-event-details" open={primaryAction === undefined}>
@@ -45,10 +47,10 @@ export function ActivityCard({ event, status, onlyActivity = false, primaryActio
             ...(primaryAction !== undefined ? [{ label: '單一活動頁', href: onlyActivityHref, description: '開啟或複製單一活動的報到頁連結' }] : []),
           ].map(({ label, href, description, copyHref }) => (
             <div className="craft-function" key={label}>
-              <div><h3>{label}</h3><p className="craft-muted">{description}</p></div>
+              <div><h3>{wording(label)}</h3><p className="craft-muted">{wording(description)}</p></div>
               <div className="craft-actions">
                 <Link className="craft-ghost" href={href}>直接進入</Link>
-                <CopyActivityEntry href={copyHref || href} label={label} activityName={event.name} />
+                <CopyActivityEntry href={copyHref || href} label={wording(label)} activityName={event.name} />
               </div>
             </div>
           ))}

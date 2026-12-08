@@ -1,5 +1,6 @@
 'use client';
 
+import { activityWording } from '@/lib/activity-wording';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
@@ -38,15 +39,15 @@ export function ActivityVisibility({ eventId, configId, visible }: { eventId: st
   </div>;
 }
 
-export function ActivityActions({ eventId, configId, open, deleteOnly = false }: { eventId: string; configId: string; open: boolean; deleteOnly?: boolean }) {
+export function ActivityActions({ eventId, configId, open, deleteOnly = false, hideDelete = false, home = false }: { eventId: string; configId: string; open: boolean; deleteOnly?: boolean; hideDelete?: boolean; home?: boolean }) {
   const router = useRouter();
   const [pendingState, setPendingState] = useState<string | null>(null);
   const busy = pendingState !== null;
   const [message, setMessage] = useState('');
 
   async function change(state: 'open' | 'closed' | 'archived' | 'deleted') {
-    if (state === 'archived' && !window.confirm('封存後會停止報到，並保留出席紀錄。確定封存？')) return;
-    if (state === 'deleted' && !window.confirm('確定刪除這個活動？活動將從列表移除並停止報到，出席名單和操作紀錄會保留。')) return;
+    if (state === 'archived' && !window.confirm(activityWording('封存後會停止報到，並保留出席紀錄。確定封存？', home))) return;
+    if (state === 'deleted' && !window.confirm(activityWording('確定刪除這個活動？活動將從列表移除並停止報到，出席名單和操作紀錄會保留。', home))) return;
     setPendingState(state);
     setMessage('');
     try {
@@ -65,15 +66,15 @@ export function ActivityActions({ eventId, configId, open, deleteOnly = false }:
     }
   }
 
-  return <div className="craft-actions mt-4">
+  return <div className={`craft-actions${deleteOnly ? '' : ' mt-4'}`}>
     {!deleteOnly && <><button className="craft-ghost" disabled={busy} onClick={() => void change(open ? 'closed' : 'open')}>
-      {open ? '關閉報到' : '開放報到'}
+      {activityWording(open ? '關閉報到' : '開放報到', home)}
     </button>
     <button className="craft-ghost" disabled={busy} onClick={() => void change('archived')}>封存活動</button></>}
-    <button className="craft-ghost gap-2 text-red-700" disabled={busy} onClick={() => void change('deleted')}>
+    {!hideDelete && <button type="button" className="craft-ghost gap-2 text-red-700" disabled={busy} onClick={() => void change('deleted')}>
       {pendingState === 'deleted' && <Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />}
       <span role="status">{pendingState === 'deleted' ? '正在刪除…' : '刪除活動'}</span>
-    </button>
+    </button>}
     {message && <p role="alert">{message}</p>}
   </div>;
 }

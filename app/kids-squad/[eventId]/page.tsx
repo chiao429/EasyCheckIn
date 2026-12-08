@@ -1,5 +1,7 @@
 'use client';
 
+import { useActivityWording } from '@/components/useActivityWording';
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -40,6 +42,7 @@ const toMinutes = (hhmm: string) => {
 };
 
 export default function KidsSquadPage() {
+  const wording = useActivityWording();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -169,19 +172,19 @@ export default function KidsSquadPage() {
       if (action === 'checkin') {
         const data = await post('/api/kids/checkin', { identifier, attendeeName: kid.姓名, rowIndex: kid.rowIndex });
         if (!data.success) {
-          setMessage(`❌ ${kid.姓名}：${data.message || '報到失敗'}`);
+          setMessage(wording(`❌ ${kid.姓名}：${data.message || wording('報到失敗')}`));
         } else {
-          setMessage(`✅ ${kid.姓名} 報到成功`);
+          setMessage(wording(`✅ ${kid.姓名} 報到成功`));
           setPopup([{ 序號: kid.序號, 姓名: kid.姓名, 到達時間: data.data?.到達時間 || '', 詳細欄位: kid.詳細欄位 }]);
         }
       } else if (action === 'cancel' || action === 'restore') {
-        if (action === 'cancel' && !window.confirm(`確定取消 ${kid.姓名} 的報到？`)) return;
+        if (action === 'cancel' && !window.confirm(wording(`確定取消 ${kid.姓名} 的報到？`))) return;
         const data = await post('/api/kids/manager/cancel-checkin', { identifier, attendeeName: kid.姓名 });
-        setMessage(data.success ? `✅ ${kid.姓名} 已恢復為未報到` : `❌ ${data.message || '操作失敗'}`);
+        setMessage(data.success ? wording(`✅ ${kid.姓名} 已恢復為未報到`) : `❌ ${data.message || '操作失敗'}`);
       } else if (action === 'absent') {
-        if (!window.confirm(`確定將 ${kid.姓名} 標記為不會出席？`)) return;
+        if (!window.confirm(wording(`確定將 ${kid.姓名} 標記為不會出席？`))) return;
         const data = await post('/api/kids/manager/mark-cancelled', { identifier, attendeeName: kid.姓名 });
-        setMessage(data.success ? `✅ ${kid.姓名} 已標記為不會出席` : `❌ ${data.message || '操作失敗'}`);
+        setMessage(data.success ? wording(`✅ ${kid.姓名} 已標記為不會出席`) : `❌ ${data.message || '操作失敗'}`);
       } else {
         const data = await post('/api/kids/manager/toggle-contact', { identifier, attendeeName: kid.姓名 });
         setMessage(data.success ? `✅ 已更新 ${kid.姓名} 的聯繫狀態` : `❌ ${data.message || '操作失敗'}`);
@@ -241,19 +244,16 @@ export default function KidsSquadPage() {
     if (k.已到 === 'TRUE')
       return (
         <span className={`${base} bg-green-100 text-green-800`}>
-          <UserCheck className="mr-1 h-3 w-3" /> 已報到
-        </span>
+          <UserCheck className="mr-1 h-3 w-3" /> {wording(" 已報到\n        ")}</span>
       );
     if (k.已到 === 'CANCELLED')
       return (
         <span className={`${base} bg-amber-100 text-amber-800`}>
-          <Ban className="mr-1 h-3 w-3" /> 不會出席
-        </span>
+          <Ban className="mr-1 h-3 w-3" /> {wording(" 不會出席\n        ")}</span>
       );
     return (
       <span className={`${base} bg-slate-100 text-slate-800`}>
-        <UserX className="mr-1 h-3 w-3" /> 未報到
-      </span>
+        <UserX className="mr-1 h-3 w-3" /> {wording(" 未報到\n      ")}</span>
     );
   };
 
@@ -311,9 +311,9 @@ export default function KidsSquadPage() {
   // 步驟 2：小隊狀況與操作
   const filters: { key: Filter; label: string; n: number }[] = [
     { key: 'all', label: '全部', n: counts.total },
-    { key: 'pending', label: '未報到', n: counts.pending },
-    { key: 'arrived', label: '已報到', n: counts.arrived },
-    { key: 'absent', label: '不會出席', n: counts.absent },
+    { key: 'pending', label: wording('未報到'), n: counts.pending },
+    { key: 'arrived', label: wording('已報到'), n: counts.arrived },
+    { key: 'absent', label: wording('不會出席'), n: counts.absent },
   ];
 
   return shell(
@@ -360,21 +360,21 @@ export default function KidsSquadPage() {
               <div className="text-2xl font-bold tabular-nums">{counts.total}</div>
             </div>
             <div className="rounded-md bg-green-100 p-2">
-              <div className="text-xs text-green-800">已報到</div>
+              <div className="text-xs text-green-800">{wording("已報到")}</div>
               <div className="text-2xl font-bold tabular-nums text-green-800">{counts.arrived}</div>
             </div>
             <div className="rounded-md bg-rose-100 p-2">
-              <div className="text-xs text-rose-800">未報到</div>
+              <div className="text-xs text-rose-800">{wording("未報到")}</div>
               <div className="text-2xl font-bold tabular-nums text-rose-800">{counts.pending}</div>
             </div>
             <div className="rounded-md bg-amber-100 p-2">
-              <div className="text-xs text-amber-800">不會出席</div>
+              <div className="text-xs text-amber-800">{wording("不會出席")}</div>
               <div className="text-2xl font-bold tabular-nums text-amber-800">{counts.absent}</div>
             </div>
           </div>
           {counts.pending > 0 && (
             <p className="text-xs text-slate-600">
-              未報到中：待聯繫 {counts.toContact} 位、已聯繫 {counts.pending - counts.toContact} 位
+              {wording("\n              未報到中：待聯繫 ")}{counts.toContact} 位、已聯繫 {counts.pending - counts.toContact} 位
             </p>
           )}
 
@@ -397,7 +397,7 @@ export default function KidsSquadPage() {
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </Button>
           </div>
-          {message && <p className="text-sm text-slate-700">{message}</p>}
+          {message && <p className="text-sm text-slate-700">{wording(message)}</p>}
           {error && <p className="text-sm text-rose-700">{error}</p>}
         </CardContent>
       </Card>
@@ -420,7 +420,7 @@ export default function KidsSquadPage() {
                       </span>
                     )}
                   </p>
-                  {arrived && <p className="text-xs text-slate-500">報到時間：{k.到達時間}</p>}
+                  {arrived && <p className="text-xs text-slate-500">{wording("報到時間：")}{k.到達時間}</p>}
                 </div>
                 {statusBadge(k)}
               </div>
@@ -448,12 +448,10 @@ export default function KidsSquadPage() {
               <div className="mt-2 grid grid-cols-2 gap-2 border-t pt-2 sm:flex sm:flex-wrap">
                 {arrived ? (
                   <Button variant="outline" size="sm" disabled={busy} onClick={() => runAction(k, 'cancel')}>
-                    取消報到
-                  </Button>
+                    {wording("\n                    取消報到\n                  ")}</Button>
                 ) : absent ? (
                   <Button variant="outline" size="sm" disabled={busy} onClick={() => runAction(k, 'restore')}>
-                    恢復為未報到
-                  </Button>
+                    {wording("\n                    恢復為未報到\n                  ")}</Button>
                 ) : (
                   <>
                     <Button
@@ -462,7 +460,7 @@ export default function KidsSquadPage() {
                       disabled={busy}
                       onClick={() => runAction(k, 'checkin')}
                     >
-                      {busy ? '處理中…' : '報到'}
+                      {busy ? '處理中…' : wording('報到')}
                     </Button>
                     <Button
                       variant="outline"
@@ -471,8 +469,7 @@ export default function KidsSquadPage() {
                       disabled={busy}
                       onClick={() => runAction(k, 'absent')}
                     >
-                      不會出席
-                    </Button>
+                      {wording("\n                      不會出席\n                    ")}</Button>
                     <Button
                       variant="outline"
                       size="sm"

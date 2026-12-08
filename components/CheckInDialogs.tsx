@@ -1,5 +1,7 @@
 'use client';
 
+import { useActivityWording } from '@/components/useActivityWording';
+
 import { useEffect } from 'react';
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -23,6 +25,7 @@ export interface FamilyCandidate {
 
 /** 報到成功後顯示報名資訊（可多位） */
 export function CheckInResultDialog({ people, onClose }: { people: CheckInInfo[]; onClose: () => void }) {
+  const wording = useActivityWording();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'Enter') onClose();
@@ -47,7 +50,7 @@ export function CheckInResultDialog({ people, onClose }: { people: CheckInInfo[]
         <div className="flex flex-col items-center text-center">
           <CheckCircle2 className="h-14 w-14 text-green-600" />
           <p id="checkin-result-title" className="mt-2 text-lg font-semibold text-green-700">
-            報到成功{people.length > 1 ? `（${people.length} 位）` : ''}
+            {wording("\n            報到成功")}{people.length > 1 ? `（${people.length} 位）` : ''}
           </p>
           {people.length === 1 && <p className="mt-1 text-3xl font-bold text-gray-900">{people[0].姓名}</p>}
         </div>
@@ -60,7 +63,7 @@ export function CheckInResultDialog({ people, onClose }: { people: CheckInInfo[]
               <dd className="font-medium text-gray-900">{p.序號 || '—'}</dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-gray-500">報到時間</dt>
+              <dt className="text-gray-500">{wording("報到時間")}</dt>
               <dd className="font-medium text-gray-900">{p.到達時間}</dd>
             </div>
             {p.詳細欄位
@@ -103,6 +106,7 @@ export function FamilyPickDialog({
   /** 說明未勾選者會怎麼處理，例如標記為不會出席 */
   uncheckedNote?: string;
 }) {
+  const wording = useActivityWording();
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
@@ -112,8 +116,7 @@ export function FamilyPickDialog({
     >
       <div className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
         <p id="family-pick-title" className="text-xl font-bold text-gray-900">
-          要一起報到嗎？
-        </p>
+          {wording("\n          要一起報到嗎？\n        ")}</p>
         <p className="mt-1 text-sm text-gray-600">{hint}</p>
         <ul className="mt-4 space-y-2">
           {members.map((m) => {
@@ -136,7 +139,7 @@ export function FamilyPickDialog({
                     <span className="block text-lg font-medium">{m.姓名}</span>
                     {m.備註 && <span className="block text-xs text-gray-500">{m.備註}</span>}
                   </span>
-                  <span className="text-sm">{done ? '已報到' : m.序號 ? `#${m.序號}` : ''}</span>
+                  <span className="text-sm">{done ? wording('已報到') : m.序號 ? `#${m.序號}` : ''}</span>
                 </label>
               </li>
             );
@@ -154,10 +157,9 @@ export function FamilyPickDialog({
           {loading ? (
             <>
               <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-              報到中...
-            </>
+              {wording("\n              報到中...\n            ")}</>
           ) : (
-            `確認報到（${picked.size} 位）`
+            wording(`確認報到（${picked.size} 位）`)
           )}
         </Button>
         <Button variant="ghost" className="mt-2 w-full" disabled={loading} onClick={onCancel}>

@@ -150,7 +150,7 @@ export async function POST(request: NextRequest) {
       const version = String(body.version || '').trim();
       const eventType = String(body.eventType || '');
       if (eventType && (!eventTypes.some((type) => type === eventType)
-        || (eventType !== '其他' && version !== (eventType === '兒童聖誕午會' ? '兒童' : '同工')))) {
+        || (eventType !== '其他' && eventType !== '回家' && version !== (eventType === '兒童聖誕午會' ? '兒童' : '同工')))) {
         return NextResponse.json({ success: false, message: '活動類型與版本不符' }, { status: 400 });
       }
       const note = String(body.note || '').trim();

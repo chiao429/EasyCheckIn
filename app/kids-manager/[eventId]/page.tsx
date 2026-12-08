@@ -1,5 +1,7 @@
 'use client';
 
+import { useActivityWording } from '@/components/useActivityWording';
+
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -37,6 +39,7 @@ interface SquadScheduleItem {
 type SquadScheduleMap = Record<string, SquadScheduleItem[]>;
 
 export default function KidsManagerPage() {
+  const wording = useActivityWording();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -267,7 +270,7 @@ export default function KidsManagerPage() {
   const handleManagerCheckIn = async () => {
     if (!selected || !effectiveSheetId) return;
     if (selected.已到 === 'TRUE') {
-      setMessage(`❌ ${selected.姓名} 已於 ${selected.到達時間} 報到，不可重複報到`);
+      setMessage(wording(`❌ ${selected.姓名} 已於 ${selected.到達時間} 報到，不可重複報到`));
       return;
     }
     if (typeof selected.rowIndex === 'number') {
@@ -319,19 +322,19 @@ export default function KidsManagerPage() {
       if (data.success) {
         const absentNames: string[] = (data.markedAbsent || []).map((a: { 姓名: string }) => a.姓名);
         setMessage(
-          `✅ 已由工作人員代為報到 ${data.data.length} 位（兒童）` +
-            (absentNames.length ? `；標記不會出席：${absentNames.join('、')}` : '') +
+          wording(`✅ 已由工作人員代為報到 ${data.data.length} 位（兒童）`) +
+            (absentNames.length ? wording(`；標記不會出席：${absentNames.join('、')}`) : '') +
             (skippedText ? `；${skippedText}` : '')
         );
         setPopup(data.data as CheckInInfo[]);
         rememberCheckIn(data.data as CheckInInfo[], absentNames);
         resetSearch();
       } else {
-        setMessage(`❌ 報到失敗：${data.message || '未知錯誤'}`);
+        setMessage(wording(`❌ 報到失敗：${data.message || '未知錯誤'}`));
       }
     } catch (error) {
       console.error('Kids family check-in error:', error);
-      setMessage('❌ 代為報到時發生錯誤');
+      setMessage(wording('❌ 代為報到時發生錯誤'));
     } finally {
       setActionLoading(false);
     }
@@ -360,7 +363,7 @@ export default function KidsManagerPage() {
       });
       const data = await response.json();
       if (data.success) {
-        setMessage('✅ 已由工作人員代為報到（兒童）');
+        setMessage(wording('✅ 已由工作人員代為報到（兒童）'));
         const people: CheckInInfo[] = [
           {
             序號: selected.序號,
@@ -373,11 +376,11 @@ export default function KidsManagerPage() {
         rememberCheckIn(people);
         resetSearch();
       } else {
-        setMessage(`❌ 報到失敗：${data.message || '未知錯誤'}`);
+        setMessage(wording(`❌ 報到失敗：${data.message || '未知錯誤'}`));
       }
     } catch (error) {
       console.error('Kids manager check-in error:', error);
-      setMessage('❌ 代為報到時發生錯誤');
+      setMessage(wording('❌ 代為報到時發生錯誤'));
     } finally {
       setActionLoading(false);
     }
@@ -405,14 +408,14 @@ export default function KidsManagerPage() {
       });
       const data = await response.json();
       if (data.success) {
-        setMessage('✅ 已取消報到，狀態恢復為未報到（兒童）');
+        setMessage(wording('✅ 已取消報到，狀態恢復為未報到（兒童）'));
         await refreshSelected(selected.序號 || selected.姓名);
       } else {
-        setMessage('❌ 取消報到失敗：操作人數過多，請稍等10秒後再重試');
+        setMessage(wording('❌ 取消報到失敗：操作人數過多，請稍等10秒後再重試'));
       }
     } catch (error) {
       console.error('Kids manager cancel check-in error:', error);
-      setMessage('❌ 取消報到時發生錯誤');
+      setMessage(wording('❌ 取消報到時發生錯誤'));
     } finally {
       setActionLoading(false);
     }
@@ -440,14 +443,14 @@ export default function KidsManagerPage() {
       });
       const data = await response.json();
       if (data.success) {
-        setMessage('✅ 已標記為不會出席（兒童）');
+        setMessage(wording('✅ 已標記為不會出席（兒童）'));
         await refreshSelected(selected.序號 || selected.姓名);
       } else {
         setMessage(`❌ 標記失敗：${data.message || '未知錯誤'}`);
       }
     } catch (error) {
       console.error('Kids manager mark cancelled error:', error);
-      setMessage('❌ 標記不會出席時發生錯誤');
+      setMessage(wording('❌ 標記不會出席時發生錯誤'));
     } finally {
       setActionLoading(false);
     }
@@ -519,21 +522,18 @@ export default function KidsManagerPage() {
     if (attendee.已到 === 'TRUE') {
       return (
         <span className="inline-flex shrink-0 items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-          <UserCheck className="w-3 h-3 mr-1" /> 已報到
-        </span>
+          <UserCheck className="w-3 h-3 mr-1" /> {wording(" 已報到\n        ")}</span>
       );
     }
     if (attendee.已到 === 'CANCELLED') {
       return (
         <span className="inline-flex shrink-0 items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
-          <Ban className="w-3 h-3 mr-1" /> 不會出席
-        </span>
+          <Ban className="w-3 h-3 mr-1" /> {wording(" 不會出席\n        ")}</span>
       );
     }
     return (
       <span className="inline-flex shrink-0 items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-800">
-        <UserX className="w-3 h-3 mr-1" /> 未報到
-      </span>
+        <UserX className="w-3 h-3 mr-1" /> {wording(" 未報到\n      ")}</span>
     );
   };
 
@@ -544,8 +544,7 @@ export default function KidsManagerPage() {
           <CardHeader className="px-4 sm:px-6">
             <CardTitle className="text-xl sm:text-2xl">兒童 Manager（現場工作人員工具）</CardTitle>
             <CardDescription>
-              給現場工作人員使用的兒童報到介面，用來協助快速查詢與報到。
-              <br />
+              {wording("\n              給現場工作人員使用的兒童報到介面，用來協助快速查詢與報到。\n              ")}<br />
               <span className="text-amber-600 font-medium">第一次查詢會比較久，請稍等。</span>
             </CardDescription>
           </CardHeader>
@@ -561,8 +560,7 @@ export default function KidsManagerPage() {
             </div>
             {!staffName.trim() && (
               <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
-                請先輸入工作人員名稱，之後即可使用下方的搜尋與代為報到功能。名稱會保存在這台裝置的瀏覽器中，下次開啟會自動帶入。
-              </p>
+                {wording("\n                請先輸入工作人員名稱，之後即可使用下方的搜尋與代為報到功能。名稱會保存在這台裝置的瀏覽器中，下次開啟會自動帶入。\n              ")}</p>
             )}
 
             {staffName.trim() && (
@@ -655,7 +653,7 @@ export default function KidsManagerPage() {
                           序號：{selected.序號}｜兒童姓名：{selected.姓名}
                         </p>
                         <p className="text-xs text-slate-600 mt-1">
-                          報到時間：{selected.到達時間 || '尚未報到'}
+                          {wording("\n                          報到時間：")}{selected.到達時間 || wording('尚未報到')}
                         </p>
                         {getSquadLabel(selected)}
                       </div>
@@ -671,8 +669,7 @@ export default function KidsManagerPage() {
                           onClick={handleManagerCheckIn}
                           disabled={actionLoading}
                         >
-                          報到（兒童）
-                        </Button>
+                          {wording("\n                          報到（兒童）\n                        ")}</Button>
                       )}
 
                       {selected.已到 === 'TRUE' && (
@@ -683,8 +680,7 @@ export default function KidsManagerPage() {
                           onClick={handleCancelCheckIn}
                           disabled={actionLoading}
                         >
-                          取消報到（允許重報）
-                        </Button>
+                          {wording("\n                          取消報到（允許重報）\n                        ")}</Button>
                       )}
 
                       {selected.已到 !== 'TRUE' && selected.已到 !== 'CANCELLED' && (
@@ -695,8 +691,7 @@ export default function KidsManagerPage() {
                           onClick={handleMarkCancelled}
                           disabled={actionLoading}
                         >
-                          標記為不會出席
-                        </Button>
+                          {wording("\n                          標記為不會出席\n                        ")}</Button>
                       )}
 
                       {selected.已到 === 'CANCELLED' && (
@@ -707,8 +702,7 @@ export default function KidsManagerPage() {
                           onClick={handleCancelCheckIn}
                           disabled={actionLoading}
                         >
-                          恢復為未報到
-                        </Button>
+                          {wording("\n                          恢復為未報到\n                        ")}</Button>
                       )}
                       <Button
                         variant="outline"
@@ -828,12 +822,12 @@ export default function KidsManagerPage() {
                 )}
 
                 {message && staffName.trim() && (
-                  <p className="text-xs text-slate-700 whitespace-pre-line mt-2">{message}</p>
+                  <p className="text-xs text-slate-700 whitespace-pre-line mt-2">{wording(message)}</p>
                 )}
 
                 {history.length > 0 && (
                   <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50 p-3">
-                    <p className="text-xs font-medium text-emerald-800">最近報到紀錄（最多 {HISTORY_LIMIT} 筆）</p>
+                    <p className="text-xs font-medium text-emerald-800">{wording("最近報到紀錄（最多 ")}{HISTORY_LIMIT} 筆）</p>
                     <ol className="mt-1 divide-y divide-emerald-100">
                       {history.map((record, ri) => (
                         <li key={ri} className="py-1.5">
@@ -864,7 +858,7 @@ export default function KidsManagerPage() {
                             ))}
                           </ul>
                           {record.不會出席 && record.不會出席.length > 0 && (
-                            <p className="text-xs text-amber-700">不會出席：{record.不會出席.join('、')}</p>
+                            <p className="text-xs text-amber-700">{wording("不會出席：")}{record.不會出席.join('、')}</p>
                           )}
                         </li>
                       ))}
@@ -884,7 +878,7 @@ export default function KidsManagerPage() {
           picked={picked}
           loading={actionLoading}
           hint="以下是同一個家長電話的兄弟姊妹，請勾選今天有來的孩子。"
-          uncheckedNote="未勾選的孩子會標記為「不會出席」"
+          uncheckedNote={wording("未勾選的孩子會標記為「不會出席」")}
           onToggle={(rowIndex, checked) => {
             const next = new Set(picked);
             if (checked) next.add(rowIndex);

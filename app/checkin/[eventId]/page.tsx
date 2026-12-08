@@ -1,5 +1,7 @@
 'use client';
 
+import { useActivityWording } from '@/components/useActivityWording';
+
 import { useCallback, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -15,6 +17,7 @@ import {
 import { CheckCircle2, XCircle, Loader2, UserCheck } from 'lucide-react';
 
 export default function CheckInPage() {
+  const wording = useActivityWording();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -133,10 +136,9 @@ export default function CheckInPage() {
           <div className="mx-auto w-16 h-16 bg-primary rounded-full flex items-center justify-center mb-2">
             <UserCheck className="w-8 h-8 text-primary-foreground" />
           </div>
-          <CardTitle className="text-3xl">簽到</CardTitle>
+          <CardTitle className="text-3xl">{wording("簽到")}</CardTitle>
           <CardDescription className="text-base">
-            請輸入您的姓名（全名）進行簽到
-          </CardDescription>
+            {wording("\n            請輸入您的姓名（全名）進行簽到\n          ")}</CardDescription>
         </CardHeader>
         
         <CardContent>
@@ -162,10 +164,9 @@ export default function CheckInPage() {
               {loading ? (
                 <>
                   <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                  簽到中...
-                </>
+                  {wording("\n                  簽到中...\n                ")}</>
               ) : (
-                '確認簽到'
+                wording('確認簽到')
               )}
             </Button>
           </form>
@@ -189,7 +190,7 @@ export default function CheckInPage() {
                     result.success ? 'text-green-900' : 'text-red-900'
                   }`}
                 >
-                  {result.message}
+                  {wording(result.message)}
                 </p>
                 {result.success && result.data && !Array.isArray(result.data) && (
                   <div className="mt-2 text-sm text-green-800 space-y-1">
@@ -204,8 +205,7 @@ export default function CheckInPage() {
 
           <div className="mt-6 pt-6 border-t text-center space-y-2">
             <p className="text-sm text-amber-600 font-medium">
-              請輸入正確全名，若有問題請洽報到處
-            </p>
+              {wording("\n              請輸入正確全名，若有問題請洽報到處\n            ")}</p>
             <p className="text-sm text-muted-foreground">活動 ID: {eventId}</p>
           </div>
         </CardContent>
