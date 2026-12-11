@@ -32,8 +32,29 @@ function getGoogleAuth(scope: string) {
 
 }
 
+// Google Sheets 讀取配額（每分鐘）用完時會回 429。讀取（GET）自動退避重試 3 次（約 0.5s → 1.5s → 3.5s），
+// 撐過短暫尖峰；寫入不自動重試，避免重複寫入。
+const SHEETS_READ_RETRY = {
+  retry: 3,
+  httpMethodsToRetry: ['GET'],
+  statusCodesToRetry: [[429, 429], [500, 599]],
+  noResponseRetries: 1,
+};
+
 export function getGoogleSheetsClient() {
-  return google.sheets({ version: 'v4', auth: getGoogleAuth('https://www.googleapis.com/auth/spreadsheets') });
+  return google.sheets({
+    version: 'v4',
+    auth: getGoogleAuth('https://www.googleapis.com/auth/spreadsheets'),
+    retryConfig: SHEETS_READ_RETRY,
+  });
+}
+
+/** Google API 是否因配額／流量限制而拒絕（429 或 rateLimitExceeded）。 */
+export function isGoogleRateLimitError(error: unknown) {
+  const e = error as any;
+  const status = e?.code || e?.status || e?.response?.status;
+  const reason = e?.errors?.[0]?.reason || e?.response?.data?.error?.errors?.[0]?.reason || e?.response?.data?.error?.status;
+  return Number(status) === 429 || reason === 'rateLimitExceeded' || reason === 'RESOURCE_EXHAUSTED';
 }
 
 export function getGoogleDriveMetadataClient() {
@@ -516,12 +537,36 @@ interface KidsSheetCacheEntry {
 const kidsSheetCache = new Map<string, KidsSheetCacheEntry>();
 const KIDS_SHEET_CACHE_TTL_MS = 10_000; // 10 秒快取時間，可視情況調整
 
+// 兒童名單 A1:U 的讀取：搜尋、小隊名單、同戶查詢原本各讀各的，現在共用同一次讀取。
+// 同時進來的請求（例如 30 位小隊長同時開頁面）只會打一次 Google API。
+const kidsValuesInflight = new Map<string, Promise<any[][]>>();
+
+function storeKidsValues(sheetId: string, values: any[][]) {
+  const fetchedAt = Date.now();
+  kidsFullSheetCache.set(sheetId, { values, fetchedAt });
+  kidsSheetCache.set(sheetId, { headerRow: values[0] || [], dataRows: values.slice(1), fetchedAt });
+}
+
+async function fetchKidsValues(sheetId: string, opts: { fresh?: boolean } = {}): Promise<any[][]> {
+  const load = async () => {
+    const response = await getGoogleSheetsClient().spreadsheets.values.get({ spreadsheetId: sheetId, range: 'A1:U' });
+    const values = response.data.values || [];
+    storeKidsValues(sheetId, values);
+    return values;
+  };
+  // 寫入前的讀取一律重新讀，不共用進行中的請求
+  if (opts.fresh) return load();
+  const pending = kidsValuesInflight.get(sheetId);
+  if (pending) return pending;
+  const promise = load().finally(() => kidsValuesInflight.delete(sheetId));
+  kidsValuesInflight.set(sheetId, promise);
+  return promise;
+}
+
 export async function searchKidsAttendee(
   sheetId: string,
   query: string
 ): Promise<KidsAttendeeDetails[]> {
-  const sheets = getGoogleSheetsClient();
-
   // 兒童名單實際欄位：
   // A: 已到, B: 到達時間, C: ?(保留), D: 所屬小隊, E: 報名序號, F: 兒童姓名, G~K: 其他欄位
   // 這裡一次讀取 A1:U，第一列作為標題，第二列以後是資料
@@ -535,20 +580,9 @@ export async function searchKidsAttendee(
     headerRow = cached.headerRow;
     dataRows = cached.dataRows;
   } else {
-    const response = await sheets.spreadsheets.values.get({
-      spreadsheetId: sheetId,
-      range: 'A1:U',
-    });
-
-    const rows = response.data.values || [];
+    const rows = await fetchKidsValues(sheetId);
     headerRow = rows[0] || [];
     dataRows = rows.slice(1);
-
-    kidsSheetCache.set(sheetId, {
-      headerRow,
-      dataRows,
-      fetchedAt: now,
-    });
   }
 
   const trimmed = query.trim();
@@ -806,9 +840,7 @@ async function readKidsSheet(sheetId: string, opts: { fresh?: boolean } = {}) {
   if (!opts.fresh && cachedFull && Date.now() - cachedFull.fetchedAt < KIDS_SHEET_CACHE_TTL_MS) {
     allRows = cachedFull.values;
   } else {
-    const response = await sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: 'A1:U' });
-    allRows = response.data.values || [];
-    kidsFullSheetCache.set(sheetId, { values: allRows, fetchedAt: Date.now() });
+    allRows = await fetchKidsValues(sheetId, opts);
   }
   const headerRow = (allRows[0] || []).map((h) => (h || '').toString());
   const rows = allRows.slice(1);
