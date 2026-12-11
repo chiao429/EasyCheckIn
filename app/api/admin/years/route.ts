@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { getGoogleSheetsClient } from '@/lib/google-sheets';
 import { isDriveConnected } from '@/lib/year-drive-oauth';
-import { activityBindings, createEventSheets, createYearActivitySheet, deleteDriveFiles, driveFolderId, hasYearAdminSession, makeYearAdminToken, readYearConfigs, registerLegacyConfigForQrCompatibility, registryConfigured, resolveYearEvent, validateYearConfig, YEAR_ADMIN_COOKIE } from '@/lib/year-registry';
+import { activityBindings, clearYearLookupCache, createEventSheets, createYearActivitySheet, deleteDriveFiles, driveFolderId, hasYearAdminSession, makeYearAdminToken, readYearConfigs, registerLegacyConfigForQrCompatibility, registryConfigured, resolveYearEvent, validateYearConfig, YEAR_ADMIN_COOKIE } from '@/lib/year-registry';
 
 export const runtime = 'nodejs';
 
@@ -307,5 +307,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, message: '不支援的操作' }, { status: 400 });
   } catch (error) {
     return NextResponse.json({ success: false, message: error instanceof Error ? error.message : '年度設定操作失敗' }, { status: 500 });
+  } finally {
+    // 年度／活動設定可能已變更：清掉查詢用快取，報到頁立即使用新設定
+    clearYearLookupCache();
   }
 }
