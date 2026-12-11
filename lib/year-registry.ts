@@ -148,9 +148,42 @@ export async function createYearActivitySheet(folderId: string) {
   }
 }
 
+// ───────── 查詢用短期快取 ─────────
+// 每次搜尋／報到都要先從年度登記表解析出活動的名單試算表，原本要連續打 3～4 次 Google API
+// （Drive 找登記表 → 讀年度設定 → 讀活動設定表），比實際查名單還慢。
+// 這些設定很少變動，所以在記憶體裡短暫快取；同時發出的相同請求共用同一個 Promise。
+// 失敗不快取；查不到活動（null）也不快取，剛發布的活動能立刻生效。
+type MemoEntry<T> = { value?: T; expiresAt: number; pending?: Promise<T> };
+const memoStore = new Map<string, MemoEntry<unknown>>();
+
+async function memo<T>(key: string, ttlMs: number, load: () => Promise<T>, keep: (value: T) => boolean = () => true): Promise<T> {
+  const entry = memoStore.get(key) as MemoEntry<T> | undefined;
+  if (entry && 'value' in entry && entry.expiresAt > Date.now()) return entry.value as T;
+  if (entry?.pending) return entry.pending;
+  const pending = load().then(
+    (value) => {
+      if (keep(value)) memoStore.set(key, { value, expiresAt: Date.now() + ttlMs });
+      else memoStore.delete(key);
+      return value;
+    },
+    (error) => { memoStore.delete(key); throw error; },
+  );
+  memoStore.set(key, { expiresAt: 0, pending });
+  return pending;
+}
+
+/** 管理者修改年度／活動設定後呼叫，讓查詢立即看到新設定。 */
+export function clearYearLookupCache() {
+  memoStore.clear();
+}
+
+const REGISTRY_ID_TTL_MS = 10 * 60_000; // 登記表檔案 ID 幾乎不會變
+const EVENT_LOOKUP_TTL_MS = 60_000; // 活動 → 名單試算表的對應
+const ACTIVITY_STATE_TTL_MS = 10_000; // 報到開放／關閉狀態，關閉後最多 10 秒生效
+
 export async function getYearRegistryId() {
   const root = process.env.GOOGLE_YEAR_ROOT_FOLDER_ID;
-  if (root) return findFolderSpreadsheet(driveFolderId(root), '年度登記表');
+  if (root) return memo(`registryId:${root}`, REGISTRY_ID_TTL_MS, () => findFolderSpreadsheet(driveFolderId(root), '年度登記表'));
   const id = process.env.GOOGLE_YEAR_REGISTRY_SHEET_ID;
   if (!id) throw new Error('尚未設定年度資料來源');
   return id;
@@ -353,11 +386,18 @@ export async function resolveRequestedActivity(
   eventId: string | null, sheetId: string | null, configId?: string | null, checkin = false,
 ) {
   if (!registryConfigured()) return { sheetId, logSheetId: undefined };
+  // 查詢／報到熱路徑：用快取避免每次請求都重讀年度設定
   const match = eventId && (configId || sheetId)
-    ? await resolveYearEvent(eventId, configId || undefined, sheetId || undefined)
+    ? await memo(
+      `event:${eventId}:${configId || ''}:${sheetId || ''}`,
+      EVENT_LOOKUP_TTL_MS,
+      () => resolveYearEvent(eventId, configId || undefined, sheetId || undefined),
+      (value) => value !== null,
+    )
     : null;
   const state = checkin && match
-    ? (await readActivityStates(match.registryId)).get(`${eventId}:${match.event.sheetId}`) || 'open'
+    ? (await memo(`states:${match.registryId}`, ACTIVITY_STATE_TTL_MS, () => readActivityStates(match.registryId)))
+      .get(`${eventId}:${match.event.sheetId}`) || 'open'
     : 'open';
   return {
     sheetId: match && (!checkin || (match.config.acceptsCheckins && state === 'open')) ? match.event.sheetId : null,
