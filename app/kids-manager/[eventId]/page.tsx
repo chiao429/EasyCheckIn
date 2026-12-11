@@ -933,7 +933,7 @@ export default function KidsManagerPage() {
                         onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                       />
                       {!showKeypad && (
-                        <Button onClick={handleSearch} disabled={loading} className="shrink-0 bg-blue-600 text-white hover:bg-blue-700">
+                        <Button onClick={handleSearch} disabled={loading} className="shrink-0 bg-purple-600 text-white hover:bg-purple-700">
                           <Search className="w-4 h-4 mr-1" />
                           {loading ? '搜尋中...' : '搜尋'}
                         </Button>
@@ -983,7 +983,7 @@ export default function KidsManagerPage() {
                         </Button>
                         <Button
                           type="button"
-                          className="h-14 bg-blue-600 text-lg font-semibold text-white hover:bg-blue-700"
+                          className="h-14 bg-purple-600 text-lg font-semibold text-white hover:bg-purple-700"
                           disabled={loading || !keyword.trim()}
                           onClick={handleSearch}
                         >
