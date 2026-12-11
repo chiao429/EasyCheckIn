@@ -14,7 +14,7 @@ import {
   type CheckInInfo,
   type FamilyCandidate,
 } from '@/components/CheckInDialogs';
-import { Search, UserCheck, UserX, Ban, MapPin, Eraser, Keyboard, Delete } from 'lucide-react';
+import { Search, UserCheck, UserX, Ban, MapPin, Eraser, Keyboard, Delete, Phone } from 'lucide-react';
 
 interface KidsDetailField {
   標題: string;
@@ -52,6 +52,7 @@ export default function KidsManagerPage() {
   const [activeTab, setActiveTab] = useState<'contact' | 'checkin'>('checkin');
   const [keyword, setKeyword] = useState('');
   const [staffName, setStaffName] = useState('');
+  const [editingStaff, setEditingStaff] = useState(false);
   const [results, setResults] = useState<Attendee[]>([]);
   const [selected, setSelected] = useState<Attendee | null>(null);
   const [loading, setLoading] = useState(false);
@@ -414,7 +415,7 @@ export default function KidsManagerPage() {
         setMessage(wording('✅ 已取消報到，狀態恢復為未報到（兒童）'));
         await refreshSelected(selected.序號 || selected.姓名);
       } else {
-        setMessage(wording('❌ 取消報到失敗：操作人數過多，請稍等10秒後再重試'));
+        setMessage(wording(`❌ 取消報到失敗：${data.message || '請稍等 10 秒後再重試'}`));
       }
     } catch (error) {
       console.error('Kids manager cancel check-in error:', error);
@@ -580,6 +581,35 @@ export default function KidsManagerPage() {
     );
   };
 
+  const isPending = (attendee: Attendee) => attendee.已到 !== 'TRUE' && attendee.已到 !== 'CANCELLED';
+
+  const getParentInfo = (attendee: Attendee) => {
+    const detail = attendee.詳細欄位 || [];
+    const phone = detail.find((f) => f.標題.includes('電話'))?.值?.trim() || '';
+    const parent = detail.find((f) => f.標題.includes('家長') && !f.標題.includes('電話'))?.值?.trim() || '';
+    return { parent, phone };
+  };
+
+  const confirmMarkCancelled = () => {
+    if (!selected) return;
+    if (!window.confirm(wording(`確定將 ${selected.姓名} 標記為不會出席？`))) return;
+    void handleMarkCancelled();
+  };
+
+  const messageTone = message?.startsWith('✅') ? 'success' : message?.startsWith('❌') ? 'error' : 'info';
+  const messageClass = {
+    success: 'border-emerald-300 bg-emerald-50 text-emerald-900',
+    error: 'border-rose-300 bg-rose-50 text-rose-900',
+    info: 'border-amber-300 bg-amber-50 text-amber-900',
+  }[messageTone];
+
+  const TABS = [
+    { id: 'checkin' as const, label: wording('報到'), active: 'bg-emerald-600 text-white hover:bg-emerald-700' },
+    { id: 'contact' as const, label: '聯繫', active: 'bg-blue-600 text-white hover:bg-blue-700' },
+  ];
+  const tabBorder = activeTab === 'checkin' ? 'border-emerald-400' : 'border-blue-400';
+  const showStaffInput = editingStaff || !staffName.trim();
+
   return (
     <div className="min-h-screen craft-field p-3 sm:p-4 md:p-8 flex flex-col">
       <div className="w-full max-w-2xl mx-auto space-y-6 flex-1 min-w-0">
@@ -590,313 +620,374 @@ export default function KidsManagerPage() {
               {wording("\n              給現場工作人員使用的兒童報到介面，用來協助快速查詢與報到。\n              ")}<br />
               <span className="text-amber-600 font-medium">第一次查詢會比較久，請稍等。</span>
             </CardDescription>
-            <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1" role="tablist" aria-label="兒童操作">
-              {(['contact', 'checkin'] as const).map(tab => (
-                <Button key={tab} id={`kids-manager-tab-${tab}`}
-                  type="button" role="tab" aria-selected={activeTab === tab}
-                  aria-controls="kids-manager-tab-panel" tabIndex={activeTab === tab ? 0 : -1}
-                  variant={activeTab === tab ? 'default' : 'ghost'}
-                  disabled={actionLoading}
-                  onClick={() => { setActiveTab(tab); setMessage(null); }}
-                  onKeyDown={event => {
-                    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-                    event.preventDefault();
-                    const next = event.key === 'Home' ? 'contact' : event.key === 'End' ? 'checkin'
-                      : tab === 'contact' ? 'checkin' : 'contact';
-                    setActiveTab(next);
-                    setMessage(null);
-                    document.getElementById(`kids-manager-tab-${next}`)?.focus();
-                  }}>
-                  {tab === 'contact' ? '聯繫' : wording('報到')}
-                </Button>
-              ))}
-            </div>
           </CardHeader>
-          <CardContent id="kids-manager-tab-panel" role="tabpanel" aria-labelledby={`kids-manager-tab-${activeTab}`} className="space-y-4 px-4 sm:px-6">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">工作人員名稱</label>
-              <Input
-                placeholder="例如：兒童組 A、小華..."
-                value={staffName}
-                onChange={(e) => handleStaffNameChange(e.target.value)}
-                className="max-w-xs"
-              />
-            </div>
-            {!staffName.trim() && (
-              <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
-                {wording("\n                請先輸入工作人員名稱，之後即可使用下方的搜尋與代為報到功能。名稱會保存在這台裝置的瀏覽器中，下次開啟會自動帶入。\n              ")}</p>
+          <CardContent className="space-y-4 px-4 sm:px-6">
+            {/* 1. 工作人員：填過後縮成一行 */}
+            {showStaffInput ? (
+              <div className="space-y-2">
+                <label className="text-sm font-medium" htmlFor="kids-manager-staff">工作人員名稱</label>
+                <div className="flex gap-2">
+                  <Input
+                    id="kids-manager-staff"
+                    placeholder="例如：兒童組 A、小華..."
+                    value={staffName}
+                    onChange={(e) => handleStaffNameChange(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && staffName.trim() && setEditingStaff(false)}
+                    className="max-w-xs"
+                    autoFocus={editingStaff}
+                  />
+                  {staffName.trim() && (
+                    <Button type="button" variant="outline" onClick={() => setEditingStaff(false)}>完成</Button>
+                  )}
+                </div>
+                {!staffName.trim() && (
+                  <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+                    {wording("\n                請先輸入工作人員名稱，之後即可使用下方的搜尋與代為報到功能。名稱會保存在這台裝置的瀏覽器中，下次開啟會自動帶入。\n              ")}</p>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2 rounded-md bg-slate-50 px-3 py-2 text-sm">
+                <span>工作人員：<span className="font-semibold">{staffName}</span></span>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setEditingStaff(true)}>更換</Button>
+              </div>
             )}
 
             {staffName.trim() && (
               <>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-sm font-medium">搜尋序號或兒童姓名</label>
-                    <Button type="button" variant="outline" size="sm" onClick={toggleKeypad} aria-expanded={showKeypad}>
-                      <Keyboard className="w-4 h-4 mr-1" />
-                      {showKeypad ? '收起鍵盤' : '數字鍵盤'}
-                    </Button>
-                  </div>
-                  {showKeypad && (
-                    <div className="grid grid-cols-3 gap-2 w-full max-w-xs mx-auto" aria-label="數字鍵盤">
-                      {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
+                {/* 2. 模式頁籤：報到在前（預設），顏色區分 */}
+                <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1" role="tablist" aria-label="兒童操作">
+                  {TABS.map((tab) => (
+                    <button
+                      key={tab.id}
+                      id={`kids-manager-tab-${tab.id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === tab.id}
+                      aria-controls="kids-manager-tab-panel"
+                      tabIndex={activeTab === tab.id ? 0 : -1}
+                      disabled={actionLoading}
+                      className={`h-12 rounded-md text-base font-semibold transition-colors disabled:opacity-50 ${
+                        activeTab === tab.id ? tab.active : 'text-slate-600 hover:bg-white'
+                      }`}
+                      onClick={() => { setActiveTab(tab.id); setMessage(null); }}
+                      onKeyDown={(event) => {
+                        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                        event.preventDefault();
+                        const next = event.key === 'Home' ? 'checkin' : event.key === 'End' ? 'contact'
+                          : tab.id === 'checkin' ? 'contact' : 'checkin';
+                        setActiveTab(next);
+                        setMessage(null);
+                        document.getElementById(`kids-manager-tab-${next}`)?.focus();
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div id="kids-manager-tab-panel" role="tabpanel" aria-labelledby={`kids-manager-tab-${activeTab}`} className="space-y-4">
+                  {/* 3. 搜尋：輸入框在上，數字鍵盤在下 */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-sm font-medium" htmlFor="kids-manager-search">搜尋序號或兒童姓名</label>
+                      <Button type="button" variant="outline" size="sm" onClick={toggleKeypad} aria-expanded={showKeypad}>
+                        <Keyboard className="w-4 h-4 mr-1" />
+                        {showKeypad ? '收起鍵盤' : '數字鍵盤'}
+                      </Button>
+                    </div>
+                    <div className="flex gap-2">
+                      <Input
+                        id="kids-manager-search"
+                        ref={searchInputRef}
+                        placeholder="請輸入報名序號或姓名"
+                        value={keyword}
+                        onChange={(e) => setKeyword(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                      />
+                      {!showKeypad && (
+                        <Button onClick={handleSearch} disabled={loading} className="shrink-0">
+                          <Search className="w-4 h-4 mr-1" />
+                          {loading ? '搜尋中...' : '搜尋'}
+                        </Button>
+                      )}
+                      <Button
+                        variant="outline"
+                        className="shrink-0"
+                        onClick={() => {
+                          resetSearch();
+                          setMessage(null);
+                        }}
+                        disabled={loading || actionLoading}
+                      >
+                        <Eraser className="w-4 h-4 mr-1" />
+                        清空
+                      </Button>
+                    </div>
+                    {showKeypad && (
+                      <div className="grid grid-cols-3 gap-2 w-full max-w-xs mx-auto pt-1" aria-label="數字鍵盤">
+                        {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
+                          <Button
+                            key={d}
+                            type="button"
+                            variant="outline"
+                            className="h-14 text-2xl font-semibold"
+                            onClick={() => setKeyword((k) => k + d)}
+                          >
+                            {d}
+                          </Button>
+                        ))}
                         <Button
-                          key={d}
+                          type="button"
+                          variant="outline"
+                          className="h-14"
+                          aria-label="刪除一個字"
+                          onClick={() => setKeyword((k) => k.slice(0, -1))}
+                        >
+                          <Delete className="w-6 h-6" />
+                        </Button>
+                        <Button
                           type="button"
                           variant="outline"
                           className="h-14 text-2xl font-semibold"
-                          onClick={() => setKeyword((k) => k + d)}
+                          onClick={() => setKeyword((k) => k + '0')}
                         >
-                          {d}
+                          0
                         </Button>
-                      ))}
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="h-14"
-                        aria-label="刪除一個字"
-                        onClick={() => setKeyword((k) => k.slice(0, -1))}
-                      >
-                        <Delete className="w-6 h-6" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="h-14 text-2xl font-semibold"
-                        onClick={() => setKeyword((k) => k + '0')}
-                      >
-                        0
-                      </Button>
-                      <Button
-                        type="button"
-                        className="h-14 text-lg font-semibold"
-                        disabled={loading || !keyword.trim()}
-                        onClick={handleSearch}
-                      >
-                        確認
-                      </Button>
+                        <Button
+                          type="button"
+                          className="h-14 text-lg font-semibold"
+                          disabled={loading || !keyword.trim()}
+                          onClick={handleSearch}
+                        >
+                          <Search className="w-5 h-5 mr-1" />
+                          {loading ? '搜尋中' : '搜尋'}
+                        </Button>
+                      </div>
+                    )}
+                    <div className="text-xs text-slate-600 space-y-0.5 pl-1">
+                      <p>• 請輸入完整序號，未滿 100 可省略前導零（如 010 可輸入 10）</p>
+                      <p>• 姓名支援輸入關鍵字查詢</p>
+                    </div>
+                  </div>
+
+                  {/* 4. 回饋訊息：放在結果上方，依成功／失敗上色 */}
+                  {message && (
+                    <div role="status" className={`rounded-md border px-3 py-2 text-sm font-medium whitespace-pre-line ${messageClass}`}>
+                      {wording(message)}
                     </div>
                   )}
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    <Input
-                      ref={searchInputRef}
-                      placeholder="請輸入報名序號或姓名"
-                      value={keyword}
-                      onChange={(e) => setKeyword(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                    />
-                    <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
-                    <Button onClick={handleSearch} disabled={loading}>
-                      <Search className="w-4 h-4 mr-1" />
-                      {loading ? '搜尋中...' : '搜尋'}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        resetSearch();
-                        setMessage(null);
-                      }}
-                      disabled={loading || actionLoading}
-                    >
-                      <Eraser className="w-4 h-4 mr-1" />
-                      清空
-                    </Button>
-                    </div>
-                  </div>
-                  <div className="text-xs text-slate-600 space-y-0.5 pl-1">
-                    <p>• 請輸入完整序號，未滿 100 可省略前導零（如 010 可輸入 10）</p>
-                    <p>• 姓名支援輸入關鍵字查詢</p>
-                  </div>
-                </div>
 
-                {staffName.trim() && selected && (
-                  <div className="mt-4 p-3 sm:p-4 rounded-md border bg-white space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-medium">
-                          序號：{selected.序號}｜兒童姓名：{selected.姓名}
-                        </p>
-                        <p className="text-xs text-slate-600 mt-1">
-                          {wording("\n                          報到時間：")}{selected.到達時間 || wording('尚未報到')}
-                        </p>
-                        {getSquadLabel(selected)}
+                  {/* 5. 多筆結果在上，選中的卡片在下 */}
+                  {results.length > 1 && (
+                    <div className="space-y-2">
+                      <p className="text-xs text-slate-600">找到多筆結果，請選擇其中一筆：</p>
+                      <div className="border rounded-md divide-y bg-white">
+                        {results.map((attendee, index) => (
+                          <button
+                            key={`${attendee.序號}-${index}`}
+                            type="button"
+                            className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center justify-between ${
+                              selected &&
+                              selected.序號 === attendee.序號 &&
+                              selected.姓名 === attendee.姓名
+                                ? 'bg-slate-100'
+                                : ''
+                            }`}
+                            onClick={() => {
+                              setSelected(attendee);
+                              setShowDetails(false);
+                              setSquadLookupResult(null);
+                              setSquadLookupError(null);
+                            }}
+                          >
+                            <span>
+                              <span className="font-medium mr-2">{attendee.序號}</span>
+                              <span>{attendee.姓名}</span>
+                            </span>
+                            {getStatusLabel(attendee)}
+                          </button>
+                        ))}
                       </div>
-                      {getStatusLabel(selected)}
                     </div>
+                  )}
 
-                    <div className="grid grid-cols-2 gap-2 pt-2 border-t mt-2 sm:flex sm:flex-wrap">
-                      {activeTab === 'checkin' && selected.已到 !== 'TRUE' && selected.已到 !== 'CANCELLED' && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="border-amber-300 text-amber-700 hover:bg-amber-50"
-                          onClick={handleMarkCancelled}
-                          disabled={actionLoading}
-                        >
-                          {wording("\n                          標記為不會出席\n                        ")}</Button>
-                      )}
+                  {selected && (
+                    <div className={`p-3 sm:p-4 rounded-md border-2 bg-white space-y-3 ${tabBorder}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs text-slate-500">序號 {selected.序號}</p>
+                          <p className="text-xl font-bold text-slate-900">{selected.姓名}</p>
+                          <p className="text-xs text-slate-600 mt-1">
+                            {wording("報到時間：")}{selected.到達時間 || wording('尚未報到')}
+                          </p>
+                          {getSquadLabel(selected)}
+                        </div>
+                        {getStatusLabel(selected)}
+                      </div>
 
-                      {activeTab === 'checkin' && selected.已到 !== 'TRUE' && selected.已到 !== 'CANCELLED' && (
-                        <Button
-                          variant="default"
-                          size="sm"
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                          onClick={handleManagerCheckIn}
-                          disabled={actionLoading}
-                        >
-                          {wording("\n                          報到（兒童）\n                        ")}</Button>
-                      )}
-
-                      {activeTab === 'contact' && selected.已到 !== 'TRUE' && selected.已到 !== 'CANCELLED' && (
-                        <Button variant="outline" size="sm"
-                          className="border-green-300 text-green-700 hover:bg-green-50"
-                          onClick={handleMarkContacted}
-                          disabled={actionLoading || selected.需要聯繫 === 'TRUE'}>
-                          {selected.需要聯繫 === 'TRUE' ? '已聯繫' : '標記為已聯繫'}
-                        </Button>
-                      )}
-
-                      {activeTab === 'checkin' && selected.已到 === 'TRUE' && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="border-slate-300 text-slate-700 hover:bg-slate-100"
-                          onClick={handleCancelCheckIn}
-                          disabled={actionLoading}
-                        >
-                          {wording("\n                          取消報到（允許重報）\n                        ")}</Button>
-                      )}
-
-                      {activeTab === 'checkin' && selected.已到 === 'CANCELLED' && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="border-slate-300 text-slate-700 hover:bg-slate-100"
-                          onClick={handleCancelCheckIn}
-                          disabled={actionLoading}
-                        >
-                          {wording("\n                          恢復為未報到\n                        ")}</Button>
-                      )}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="border-slate-300 text-slate-700 hover:bg-slate-100"
-                        onClick={() => setShowDetails((prev) => !prev)}
-                      >
-                        {showDetails ? '隱藏詳細資訊' : '顯示詳細資訊'}
-                      </Button>
-
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="border-slate-300 text-slate-700 hover:bg-slate-100"
-                        onClick={() => {
-                          const fromSelected = getSquadCodeFromSelected(selected);
-                          handleSquadLookup(fromSelected);
-                        }}
-                        disabled={squadLookupLoading}
-                      >
-                        <MapPin className="w-4 h-4 mr-1" />
-                        {squadLookupLoading ? '查詢中...' : '查詢小隊地點'}
-                      </Button>
-                    </div>
-
-                    {(squadLookupError || squadLookupResult) && (
-                      <div className="pt-3 border-t space-y-2">
-                        {squadLookupError && (
-                          <p className="text-xs text-rose-700 whitespace-pre-line">{squadLookupError}</p>
-                        )}
-
-                        {squadLookupResult && (
-                          <div className="border rounded-md bg-white">
-                            <div className="overflow-x-auto">
-                              <table className="w-full text-xs">
-                                <thead className="bg-slate-50 text-slate-600">
-                                  <tr className="text-left">
-                                    <th className="px-2 sm:px-3 py-2 font-medium whitespace-nowrap">區域</th>
-                                    <th className="px-2 sm:px-3 py-2 font-medium whitespace-nowrap">時間</th>
-                                    <th className="px-2 sm:px-3 py-2 font-medium">地點</th>
-                                  </tr>
-                                </thead>
-                                <tbody className="divide-y">
-                                  {squadLookupResult.map((item, idx) => {
-                                    const isNow = isNowInTimeRange(item.time);
-                                    return (
-                                      <tr
-                                        key={`${item.time}-${idx}`}
-                                        className={isNow ? 'bg-red-50 text-red-700' : 'text-slate-800'}
-                                      >
-                                        <td className="px-2 sm:px-3 py-2 align-top whitespace-nowrap">
-                                          {item.area || '-'}
-                                        </td>
-                                        <td className={`px-2 sm:px-3 py-2 align-top whitespace-nowrap ${isNow ? 'font-semibold' : ''}`}>
-                                          {item.time}
-                                        </td>
-                                        <td className={`px-2 sm:px-3 py-2 align-top ${isNow ? 'font-semibold' : 'text-slate-700'}`}>
-                                          <span className="break-words">{item.place}</span>
-                                        </td>
-                                      </tr>
-                                    );
-                                  })}
-                                </tbody>
-                              </table>
-                            </div>
+                      {activeTab === 'checkin' && (
+                        <div className="space-y-2 pt-2 border-t">
+                          {isPending(selected) && (
+                            <Button
+                              className="h-14 w-full bg-emerald-600 text-lg font-semibold text-white hover:bg-emerald-700"
+                              onClick={handleManagerCheckIn}
+                              disabled={actionLoading}
+                            >
+                              <UserCheck className="w-5 h-5 mr-2" />
+                              {actionLoading ? '處理中...' : wording('報到（兒童）')}
+                            </Button>
+                          )}
+                          {selected.已到 === 'TRUE' && (
+                            <Button variant="outline" className="w-full border-slate-300 text-slate-700" onClick={handleCancelCheckIn} disabled={actionLoading}>
+                              {wording('取消報到（允許重報）')}
+                            </Button>
+                          )}
+                          {selected.已到 === 'CANCELLED' && (
+                            <Button variant="outline" className="w-full border-slate-300 text-slate-700" onClick={handleCancelCheckIn} disabled={actionLoading}>
+                              {wording('恢復為未報到')}
+                            </Button>
+                          )}
+                          <div className="flex flex-wrap gap-2">
+                            {isPending(selected) && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="border-amber-300 text-amber-700 hover:bg-amber-50"
+                                onClick={confirmMarkCancelled}
+                                disabled={actionLoading}
+                              >
+                                <Ban className="w-4 h-4 mr-1" />
+                                {wording('標記為不會出席')}
+                              </Button>
+                            )}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="border-slate-300 text-slate-700 hover:bg-slate-100"
+                              onClick={() => handleSquadLookup(getSquadCodeFromSelected(selected))}
+                              disabled={squadLookupLoading}
+                            >
+                              <MapPin className="w-4 h-4 mr-1" />
+                              {squadLookupLoading ? '查詢中...' : '查詢小隊地點'}
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="border-slate-300 text-slate-700 hover:bg-slate-100"
+                              onClick={() => setShowDetails((prev) => !prev)}
+                            >
+                              {showDetails ? '隱藏詳細資訊' : '顯示詳細資訊'}
+                            </Button>
                           </div>
-                        )}
-                      </div>
-                    )}
+                        </div>
+                      )}
 
-                    {showDetails && selected.詳細欄位 && selected.詳細欄位.length > 0 && (
-                      <div className="mt-3 pt-3 border-t text-xs text-slate-700 space-y-1">
-                        {selected.詳細欄位.map((field, idx) => {
-                          const hasValue = field.值 && field.值.trim().length > 0;
-                          const hasTitle = field.標題 && field.標題.trim().length > 0;
-                          if (!hasTitle && !hasValue) return null;
-                          return (
-                            <p key={idx} className="flex justify-between gap-2">
-                              <span className="font-medium text-slate-600">
-                                {field.標題 || `欄位 ${idx + 1}`}：
-                              </span>
-                              <span className="text-slate-800 break-all">{field.值 || '-'}</span>
-                            </p>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
+                      {activeTab === 'contact' && (() => {
+                        const { parent, phone } = getParentInfo(selected);
+                        return (
+                          <div className="space-y-3 pt-2 border-t">
+                            <div className="rounded-md bg-blue-50 px-3 py-2">
+                              <p className="text-xs text-blue-800">家長</p>
+                              <p className="text-base font-semibold text-slate-900">{parent || '未填寫'}</p>
+                              {phone ? (
+                                <a href={`tel:${phone.replace(/[^\d+]/g, '')}`} className="mt-1 inline-flex items-center gap-1 text-lg font-bold text-blue-700 underline">
+                                  <Phone className="w-4 h-4" />
+                                  {phone}
+                                </a>
+                              ) : (
+                                <p className="text-sm text-slate-600">未填寫電話</p>
+                              )}
+                            </div>
+                            {isPending(selected) ? (
+                              <Button
+                                className="h-14 w-full bg-blue-600 text-lg font-semibold text-white hover:bg-blue-700"
+                                onClick={handleMarkContacted}
+                                disabled={actionLoading || selected.需要聯繫 === 'TRUE'}
+                              >
+                                {selected.需要聯繫 === 'TRUE' ? '已聯繫' : actionLoading ? '處理中...' : '標記為已聯繫'}
+                              </Button>
+                            ) : (
+                              <p className="text-sm text-slate-600">
+                                {selected.已到 === 'TRUE' ? wording('這位兒童已報到，不需要聯繫。') : wording('這位兒童已標記為不會出席。')}
+                              </p>
+                            )}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="border-slate-300 text-slate-700 hover:bg-slate-100"
+                              onClick={() => setShowDetails((prev) => !prev)}
+                            >
+                              {showDetails ? '隱藏詳細資訊' : '顯示詳細資訊'}
+                            </Button>
+                          </div>
+                        );
+                      })()}
 
-                {staffName.trim() && results.length > 1 && (
-                  <div className="space-y-2">
-                    <p className="text-xs text-slate-600">找到多筆結果，請選擇其中一筆：</p>
-                    <div className="border rounded-md divide-y bg-white">
-                      {results.map((attendee, index) => (
-                        <button
-                          key={`${attendee.序號}-${index}`}
-                          type="button"
-                          className={`w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-center justify-between ${
-                            selected &&
-                            selected.序號 === attendee.序號 &&
-                            selected.姓名 === attendee.姓名
-                              ? 'bg-slate-100'
-                              : ''
-                          }`}
-                          onClick={() => setSelected(attendee)}
-                        >
-                          <span>
-                            <span className="font-medium mr-2">{attendee.序號}</span>
-                            <span>{attendee.姓名}</span>
-                          </span>
-                          {getStatusLabel(attendee)}
-                        </button>
-                      ))}
+                      {(squadLookupError || squadLookupResult) && (
+                        <div className="pt-3 border-t space-y-2">
+                          {squadLookupError && (
+                            <p className="text-xs text-rose-700 whitespace-pre-line">{squadLookupError}</p>
+                          )}
+
+                          {squadLookupResult && (
+                            <div className="border rounded-md bg-white">
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-xs">
+                                  <thead className="bg-slate-50 text-slate-600">
+                                    <tr className="text-left">
+                                      <th className="px-2 sm:px-3 py-2 font-medium whitespace-nowrap">區域</th>
+                                      <th className="px-2 sm:px-3 py-2 font-medium whitespace-nowrap">時間</th>
+                                      <th className="px-2 sm:px-3 py-2 font-medium">地點</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y">
+                                    {squadLookupResult.map((item, idx) => {
+                                      const isNow = isNowInTimeRange(item.time);
+                                      return (
+                                        <tr
+                                          key={`${item.time}-${idx}`}
+                                          className={isNow ? 'bg-red-50 text-red-700' : 'text-slate-800'}
+                                        >
+                                          <td className="px-2 sm:px-3 py-2 align-top whitespace-nowrap">
+                                            {item.area || '-'}
+                                          </td>
+                                          <td className={`px-2 sm:px-3 py-2 align-top whitespace-nowrap ${isNow ? 'font-semibold' : ''}`}>
+                                            {item.time}
+                                          </td>
+                                          <td className={`px-2 sm:px-3 py-2 align-top ${isNow ? 'font-semibold' : 'text-slate-700'}`}>
+                                            <span className="break-words">{item.place}</span>
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {showDetails && selected.詳細欄位 && selected.詳細欄位.length > 0 && (
+                        <div className="mt-3 pt-3 border-t text-xs text-slate-700 space-y-1">
+                          {selected.詳細欄位.map((field, idx) => {
+                            const hasValue = field.值 && field.值.trim().length > 0;
+                            const hasTitle = field.標題 && field.標題.trim().length > 0;
+                            if (!hasTitle && !hasValue) return null;
+                            return (
+                              <p key={idx} className="flex justify-between gap-2">
+                                <span className="font-medium text-slate-600">
+                                  {field.標題 || `欄位 ${idx + 1}`}：
+                                </span>
+                                <span className="text-slate-800 break-all">{field.值 || '-'}</span>
+                              </p>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                )}
+                  )}
 
-                {message && staffName.trim() && (
-                  <p className="text-xs text-slate-700 whitespace-pre-line mt-2">{wording(message)}</p>
-                )}
 
                 {activeTab === 'checkin' && history.length > 0 && (
                   <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50 p-3">
@@ -938,6 +1029,7 @@ export default function KidsManagerPage() {
                     </ol>
                   </div>
                 )}
+                </div>
               </>
             )}
           </CardContent>
