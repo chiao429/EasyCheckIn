@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { findKidsFamily } from '@/lib/google-sheets';
+import { findKidsFamily, isGoogleRateLimitError } from '@/lib/google-sheets';
 import { resolveRequestedSheet } from '@/lib/year-registry';
 
 // 兒童版：查詢與此列家長電話相同的兄弟姊妹
@@ -18,6 +18,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, data: family });
   } catch (error) {
     console.error('Kids family lookup API error:', error);
-    return NextResponse.json({ success: false, message: '多人訪問系統中，請稍後10秒再重試' }, { status: 500 });
+    return isGoogleRateLimitError(error)
+      ? NextResponse.json({ success: false, message: '多人訪問系統中，請稍後10秒再重試' }, { status: 429 })
+      : NextResponse.json({ success: false, message: '查詢失敗，請稍後再試' }, { status: 500 });
   }
 }

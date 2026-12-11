@@ -1,7 +1,7 @@
 import { KidsSheetBusyError, withKidsSheetWrite } from '@/lib/kids-checkin-redis';
 import { KidsCheckInPendingError } from '@/lib/google-sheets';
 import { NextRequest, NextResponse } from 'next/server';
-import { checkInKidsRows, logManagerAction } from '@/lib/google-sheets';
+import { checkInKidsRows, isGoogleRateLimitError, logManagerAction } from '@/lib/google-sheets';
 import { resolveRequestedActivity } from '@/lib/year-registry';
 
 // 兒童版：同一家庭一次報到（最多 10 人），每位各寫一筆日誌
@@ -83,6 +83,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, pending: true, message: error.message }, { status: 202 });
     }
     console.error('Kids batch check-in API error:', error);
-    return NextResponse.json({ success: false, message: '多人訪問系統中，請稍後10秒再重試' }, { status: 500 });
+    return isGoogleRateLimitError(error)
+      ? NextResponse.json({ success: false, message: '多人訪問系統中，請稍後10秒再重試' }, { status: 429 })
+      : NextResponse.json({ success: false, message: '報到失敗，請稍後再試' }, { status: 500 });
   }
 }

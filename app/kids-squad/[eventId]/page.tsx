@@ -36,6 +36,7 @@ type Filter = 'all' | 'pending' | 'arrived' | 'absent';
 const FILTERS: Filter[] = ['all', 'pending', 'arrived', 'absent'];
 
 const REFRESH_MS = 30_000;
+const REFRESH_JITTER_MS = 10_000;
 
 const toMinutes = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map((v) => parseInt(v, 10));
@@ -132,11 +133,30 @@ export default function KidsSquadPage() {
     }
   }, [fetchRoster, squad]);
 
+  // 自動更新：每台裝置錯開時間（避免 30 支手機同一秒一起讀），畫面在背景時暫停，回到前景立即更新
   useEffect(() => {
     void load();
     if (!squad) return;
-    const t = setInterval(() => void load(), REFRESH_MS);
-    return () => clearInterval(t);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (document.visibilityState === 'visible') void load();
+        schedule();
+      }, REFRESH_MS + Math.floor(Math.random() * REFRESH_JITTER_MS));
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void load();
+        schedule();
+      }
+    };
+    schedule();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [load, squad]);
 
   // 尚未選小隊：載入小隊清單

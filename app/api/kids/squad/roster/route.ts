@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getKidsBySquad, getKidsSchedule } from '@/lib/google-sheets';
+import { getKidsBySquad, getKidsSchedule, isGoogleRateLimitError } from '@/lib/google-sheets';
 import { resolveRequestedSheet } from '@/lib/year-registry';
 
 export const dynamic = 'force-dynamic';
@@ -36,6 +36,10 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error('Squad roster API error:', error);
-    return NextResponse.json({ success: false, message: '多人訪問系統中，請稍後10秒再重試' }, { status: 500 });
+    // 只有 Google 真的限流時才顯示「多人訪問」，其他錯誤不要誤導成人數太多
+    if (isGoogleRateLimitError(error)) {
+      return NextResponse.json({ success: false, message: '多人訪問系統中，請稍後10秒再重試' }, { status: 429 });
+    }
+    return NextResponse.json({ success: false, message: '名單載入失敗，請稍後再試' }, { status: 500 });
   }
 }
