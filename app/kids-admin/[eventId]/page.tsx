@@ -44,7 +44,7 @@ export default function KidsAdminPage() {
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [enteringAdmin, setEnteringAdmin] = useState(false);
   const [activeTab, setActiveTab] = useState<
-    'all' | 'checked' | 'unchecked' | 'cancelled'
+    'all' | 'checked' | 'unchecked' | 'cancelled' | 'contacted' | 'uncontacted'
   >('all');
   const [attendees, setAttendees] = useState<Attendee[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -249,7 +249,8 @@ export default function KidsAdminPage() {
     }
   };
 
-  const handleRowMarkContacted = async (attendee: Attendee) => {
+  const handleRowToggleContact = async (attendee: Attendee) => {
+    const markContacted = attendee.需要聯繫 !== 'TRUE';
     const identifier = attendee.序號 || attendee.姓名;
     if (!identifier || rowActionLoading) return;
     setRowActionLoading(identifier + '-contact');
@@ -265,21 +266,22 @@ export default function KidsAdminPage() {
           eventId,
           attendeeName: attendee.姓名,
           operator: 'KidsAdmin後台',
-          markContacted: true,
+          markContacted,
         }),
       });
       const data = await response.json();
-      if (!response.ok || !data.success) throw new Error(data.message || '標記為已聯繫失敗');
+      const failText = markContacted ? '標記為已聯繫失敗' : '取消已聯繫失敗';
+      if (!response.ok || !data.success) throw new Error(data.message || failText);
       await fetchAttendees('all');
     } catch (error) {
-      setContactError(error instanceof Error ? error.message : '標記為已聯繫失敗');
+      setContactError(error instanceof Error ? error.message : (markContacted ? '標記為已聯繫失敗' : '取消已聯繫失敗'));
     } finally {
       setRowActionLoading(null);
     }
   };
 
   const handleTabChange = (
-    tab: 'all' | 'checked' | 'unchecked' | 'cancelled'
+    tab: 'all' | 'checked' | 'unchecked' | 'cancelled' | 'contacted' | 'uncontacted'
   ) => {
     setActiveTab(tab);
     setCurrentPage(1);
@@ -629,18 +631,32 @@ export default function KidsAdminPage() {
             </CardContent>
           </Card>
 
-          <Card className="cursor-default transition-shadow hover:shadow-md">
+          <Card
+            className={`cursor-pointer transition-shadow hover:shadow-md ${
+              activeTab === 'contacted' ? 'ring-2 ring-emerald-400' : activeTab === 'uncontacted' ? 'ring-2 ring-amber-400' : ''
+            }`}
+            onClick={() => handleTabChange(activeTab === 'uncontacted' ? 'contacted' : 'uncontacted')}
+            title="點擊切換顯示：待聯繫 ↔ 已聯繫"
+          >
             <CardHeader className="space-y-1 pb-2">
               <CardTitle className="text-sm font-medium">{wording("聯繫狀態（未報到）")}</CardTitle>
               <CardDescription className="text-xs">{wording("只統計尚未報到、未標記不會出席的名單")}</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex flex-col gap-1 text-sm">
-                <div className="flex items-baseline justify-between">
+                <div
+                  role="button"
+                  className={`-mx-1 flex items-baseline justify-between rounded px-1 hover:bg-emerald-50 ${activeTab === 'contacted' ? 'bg-emerald-50' : ''}`}
+                  onClick={(e) => { e.stopPropagation(); handleTabChange('contacted'); }}
+                >
                   <span className="text-slate-600">已聯繫</span>
                   <span className="text-lg font-semibold text-emerald-600">{stats.contacted}</span>
                 </div>
-                <div className="flex items-baseline justify-between">
+                <div
+                  role="button"
+                  className={`-mx-1 flex items-baseline justify-between rounded px-1 hover:bg-amber-50 ${activeTab === 'uncontacted' ? 'bg-amber-50' : ''}`}
+                  onClick={(e) => { e.stopPropagation(); handleTabChange('uncontacted'); }}
+                >
                   <span className="text-slate-600" title="實際需聯絡人數/總人數：同戶只算年級最高的一位">待聯繫（需聯絡/總數）</span>
                   <span className="text-lg font-semibold text-amber-600">{stats.uncontactedHouseholds}/{stats.uncontacted}</span>
                 </div>
@@ -678,6 +694,12 @@ export default function KidsAdminPage() {
                   } else if (activeTab === 'unchecked') {
                     dataSource = attendees.filter(
                       (a) => a.已到 !== 'TRUE' && a.已到 !== 'CANCELLED'
+                    );
+                  } else if (activeTab === 'contacted' || activeTab === 'uncontacted') {
+                    // 與「聯繫狀態（未報到）」卡片的統計條件一致
+                    dataSource = attendees.filter(
+                      (a) => a.已到 !== 'TRUE' && a.已到 !== 'CANCELLED'
+                        && (a.需要聯繫 === 'TRUE') === (activeTab === 'contacted')
                     );
                   } else {
                     dataSource = attendees;
@@ -731,9 +753,10 @@ export default function KidsAdminPage() {
                                   {attendee.已到 !== 'TRUE' && attendee.已到 !== 'CANCELLED' && (
                                     <Button variant="outline" size="sm"
                                       className="h-7 px-2 text-xs border-green-300 text-green-700 hover:bg-green-50"
-                                      onClick={() => handleRowMarkContacted(attendee)}
-                                      disabled={Boolean(rowActionLoading) || attendee.需要聯繫 === 'TRUE'}>
-                                      {attendee.需要聯繫 === 'TRUE' ? '已聯繫' : '標記為已聯繫'}
+                                      onClick={() => handleRowToggleContact(attendee)}
+                                      title={attendee.需要聯繫 === 'TRUE' ? '點擊改回未聯繫（同戶手足一起）' : '點擊標記為已聯繫（同戶手足一起）'}
+                                      disabled={Boolean(rowActionLoading)}>
+                                      {attendee.需要聯繫 === 'TRUE' ? '取消已聯繫' : '標記為已聯繫'}
                                     </Button>
                                   )}
                                   {attendee.已到 === 'TRUE' && (
