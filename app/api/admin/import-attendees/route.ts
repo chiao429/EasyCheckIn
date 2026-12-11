@@ -12,11 +12,18 @@ export const runtime = 'nodejs';
 const kidsHeaders = ['所屬小隊', '報名序號', '兒童姓名', ...Array.from({ length: 14 }, (_, i) => `自訂欄位${i + 1}`)];
 const staffExtraHeaders = ['行前會出席', '報到', '闖關', '移動', '聚會', '回家'];
 
-// 兒童版：第一欄「是否取消」。標題含「取消」才視為取消欄，舊版範本（第一欄是項次／所屬小隊）照常匯入。
+// 兒童版：第一欄標記是否取消（範本標題「是否取消」，實際名單常用「出席」等標題）。
+// 第一欄若是已知的資料欄（項次、所屬小隊、報名序號…），代表是舊格式，不當作取消欄。
 const KIDS_CANCEL_HEADER = '是否取消';
-const CANCEL_VALUES = new Set(['取消', '已取消', '是', 'Y', 'YES', 'V', '✓', '✔', 'TRUE', 'CANCELLED']);
-function isCancelledValue(value: string) {
-  return CANCEL_VALUES.has(value.trim().toUpperCase());
+const KNOWN_DATA_HEADERS = new Set([...christmasHeaders, ...kidsHeaders, '序號', '姓名']);
+// 標題本身就是「是否取消」時，是／Y／V／✓ 等肯定值也代表取消
+const YES_VALUES = new Set(['是', 'Y', 'YES', 'V', '✓', '✔', 'TRUE', 'CANCELLED']);
+function isCancelledValue(value: string, yesMeansCancelled: boolean) {
+  const v = value.trim();
+  if (!v) return false;
+  // 「取消」「已取消」「不會出席」「不出席」在任何標題下都視為取消
+  if (v.includes('取消') || v.includes('不會出席') || v.includes('不出席')) return true;
+  return yesMeansCancelled && YES_VALUES.has(v.toUpperCase());
 }
 
 function formatContactPhone(value: string) {
@@ -121,7 +128,9 @@ export async function POST(request: NextRequest) {
     const staff = version === '同工';
     const flexible = eventType === '其他';
     const named = (names: string[]) => names.map(indexOf).find((i) => i >= 0) ?? -1;
-    const cancelIndex = !staff && header[0]?.includes('取消') ? 0 : -1;
+    const firstHeader = header[0] || '';
+    const cancelIndex = !staff && !KNOWN_DATA_HEADERS.has(firstHeader) ? 0 : -1;
+    const yesMeansCancelled = firstHeader.includes('取消');
     const serialIndex = named(staff || flexible ? ['序號', '報名序號', '項次'] : ['報名序號']);
     const namedIndex = named(staff || flexible ? ['姓名', '兒童姓名'] : ['兒童姓名']);
     const nameIndex = namedIndex >= 0 || !flexible ? namedIndex : header.findIndex((label, i) => !!label && i !== serialIndex && i !== cancelIndex);
@@ -169,7 +178,7 @@ export async function POST(request: NextRequest) {
         return [serial, name, '', 'FALSE', get('性別'), get('所屬小組'), get('聯絡組'), detail('聯絡電話'), other, ...staffExtras.map(detail)];
       }
       // 第一欄標記取消 → 直接匯入為「不會出席」（與 mark-cancelled 相同：A=CANCELLED）
-      const cancelled = cancelIndex >= 0 && isCancelledValue(String(item[cancelIndex] || ''));
+      const cancelled = cancelIndex >= 0 && isCancelledValue(String(item[cancelIndex] || ''), yesMeansCancelled);
       if (cancelled) cancelledCount++;
       return [cancelled ? 'CANCELLED' : 'FALSE', '', kidsThird ? get(kidsThird) : '', get('所屬小隊'), serial, name, ...kidsSlots.map(detail), '', ...kidsOverflow.map(detail)];
     });
