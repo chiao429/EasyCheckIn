@@ -408,7 +408,7 @@ export default function ManagerPage() {
                     </Button>
                   </div>
                   <div className="text-xs text-slate-600 space-y-0.5 pl-1">
-                    <p>• 序號請輸入完整序號</p>
+                    <p>• 可輸入部分序號搜尋</p>
                     <p>• 姓名支援輸入關鍵字查詢</p>
                   </div>
                 </div>
