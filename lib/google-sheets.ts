@@ -1,6 +1,8 @@
 import { randomInt } from 'node:crypto';
 import { assignKidsHouseholds, householdContactCovers } from './kids-household';
-import { google, type sheets_v4 } from 'googleapis';
+import { google, type drive_v3, type sheets_v4 } from 'googleapis';
+import { isMongoBackend } from './mongo/client';
+import { createMongoDriveClient, createMongoSheetsClient } from './mongo/sheets-shim';
 
 // 共用：從 Google Sheet 連結或 ID 中抽出 Sheet ID
 export function extractSheetIdFromUrl(urlOrId: string): string {
@@ -42,7 +44,9 @@ const SHEETS_READ_RETRY = {
   noResponseRetries: 1,
 };
 
-export function getGoogleSheetsClient() {
+export function getGoogleSheetsClient(): sheets_v4.Sheets {
+  // STORAGE_BACKEND=mongodb：同樣的 Sheets API 呼叫改由 MongoDB 處理（見 lib/mongo/sheets-shim.ts）
+  if (isMongoBackend()) return createMongoSheetsClient() as unknown as sheets_v4.Sheets;
   return google.sheets({
     version: 'v4',
     auth: getGoogleAuth('https://www.googleapis.com/auth/spreadsheets'),
@@ -58,11 +62,13 @@ export function isGoogleRateLimitError(error: unknown) {
   return Number(status) === 429 || reason === 'rateLimitExceeded' || reason === 'RESOURCE_EXHAUSTED';
 }
 
-export function getGoogleDriveMetadataClient() {
+export function getGoogleDriveMetadataClient(): drive_v3.Drive {
+  if (isMongoBackend()) return createMongoDriveClient() as unknown as drive_v3.Drive;
   return google.drive({ version: 'v3', auth: getGoogleAuth('https://www.googleapis.com/auth/drive.metadata.readonly') });
 }
 
-export function getGoogleDriveClient() {
+export function getGoogleDriveClient(): drive_v3.Drive {
+  if (isMongoBackend()) return createMongoDriveClient() as unknown as drive_v3.Drive;
   return google.drive({ version: 'v3', auth: getGoogleAuth('https://www.googleapis.com/auth/drive') });
 }
 

@@ -1,0 +1,8 @@
+# gcloud run deploy --source . 上傳時排除的檔案
+.git
+.github
+node_modules
+.next
+.env*
+!.env.example
+*.log

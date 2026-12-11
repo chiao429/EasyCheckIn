@@ -15,6 +15,7 @@ export default function YearsPage() {
   const [configs, setConfigs] = useState<Config[]>([]);
   const [activeConfigId, setActiveConfigId] = useState('');
   const [driveConnected, setDriveConnected] = useState(false);
+  const [mongoBackend, setMongoBackend] = useState(false);
   const [year, setYear] = useState('2026');
   const [name, setName] = useState('');
   const [folderUrl, setFolderUrl] = useState('');
@@ -41,7 +42,7 @@ export default function YearsPage() {
       if (sequence !== loadSequence.current) return;
       setAuthenticated(true);
       if (data.success) {
-        setConfigs(data.configs); setActiveConfigId(data.activeConfigId); setDriveConnected(Boolean(data.driveConnected));
+        setConfigs(data.configs); setActiveConfigId(data.activeConfigId); setDriveConnected(Boolean(data.driveConnected)); setMongoBackend(data.storageBackend === 'mongodb');
         setEventYear((current) => current && data.configs.some((config: Config) => config.year === current)
           ? current
           : data.configs.find((config: Config) => config.configId === data.activeConfigId)?.year || data.configs[0]?.year || '');
@@ -123,9 +124,9 @@ export default function YearsPage() {
         onCancel={(event) => { if (busy) event.preventDefault(); }}
         className="m-auto max-h-[90dvh] w-11/12 max-w-xl overflow-y-auto rounded-xl border bg-white p-6 text-slate-900 backdrop:bg-stone-900/35"
       >
-        <h2 id="create-year-title" className="text-xl font-semibold">新增年度</h2><p className="mt-1 text-sm text-slate-600">系統會在年度資料夾新增活動設定表，並建立同工及兒童活動欄位。</p><div className="mt-4 flex flex-wrap items-center gap-3"><span className={`text-sm ${driveConnected ? 'text-emerald-700' : 'text-amber-700'}`}>Google Drive：{driveConnected ? '已連結' : '尚未連結'}</span>{!driveConnected && <a href="/api/admin/years/oauth" className="rounded-md border px-3 py-2 text-sm font-medium">連結 Google 帳號</a>}</div><form onSubmit={(event) => { event.preventDefault(); void submit('create', { year, name, folderUrl }); }} className="mt-4 grid gap-4 md:grid-cols-2">
+        <h2 id="create-year-title" className="text-xl font-semibold">新增年度</h2><p className="mt-1 text-sm text-slate-600">{mongoBackend ? '系統會建立這個年度的活動設定，並建立同工及兒童活動欄位。' : '系統會在年度資料夾新增活動設定表，並建立同工及兒童活動欄位。'}</p>{!mongoBackend && <div className="mt-4 flex flex-wrap items-center gap-3"><span className={`text-sm ${driveConnected ? 'text-emerald-700' : 'text-amber-700'}`}>Google Drive：{driveConnected ? '已連結' : '尚未連結'}</span>{!driveConnected && <a href="/api/admin/years/oauth" className="rounded-md border px-3 py-2 text-sm font-medium">連結 Google 帳號</a>}</div>}<form onSubmit={(event) => { event.preventDefault(); void submit('create', { year, name, folderUrl }); }} className="mt-4 grid gap-4 md:grid-cols-2">
         <label className="text-sm">年度<input value={year} onChange={(e) => setYear(e.target.value)} className="mt-1 w-full rounded-md border px-3 py-2" required /></label><label className="text-sm">顯示名稱<input value={name} onChange={(e) => setName(e.target.value)} className="mt-1 w-full rounded-md border px-3 py-2" required /></label>
-        <label className="text-sm md:col-span-2">年度 Drive 資料夾連結<input value={folderUrl} onChange={(e) => setFolderUrl(e.target.value)} className="mt-1 w-full rounded-md border px-3 py-2" required /></label>
+        {!mongoBackend && <label className="text-sm md:col-span-2">年度 Drive 資料夾連結<input value={folderUrl} onChange={(e) => setFolderUrl(e.target.value)} className="mt-1 w-full rounded-md border px-3 py-2" required /></label>}
         <button disabled={busy || !driveConnected} className="w-fit rounded-md bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-50 inline-flex items-center gap-2">
           {pendingAction === 'create' && <Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />}
           <span role="status">{pendingAction === 'create' ? '正在建立年度…' : '新增草稿'}</span>
