@@ -361,6 +361,7 @@ export async function resolveRequestedActivity(
     : 'open';
   return {
     sheetId: match && (!checkin || (match.config.acceptsCheckins && state === 'open')) ? match.event.sheetId : null,
+    version: match?.event.version,
     checkinClosed: Boolean(checkin && match && (!match.config.acceptsCheckins || state !== 'open')),
     logSheetId: match?.event.logSheetId ?? null,
   };

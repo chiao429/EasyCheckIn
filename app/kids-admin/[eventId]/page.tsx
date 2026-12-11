@@ -868,7 +868,7 @@ export default function KidsAdminPage() {
           <CardHeader>
             <CardTitle className="text-lg">{wording("實際寫入測試（兒童簽到）")}</CardTitle>
             <CardDescription>
-              只在指定測試活動寫入 LOADTEST-數字的假名單，並直接回讀 Google Sheets。
+              將目前活動中序號為 LOADTEST-數字的測試名單標記為已報到，並回讀 Google Sheets。
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
