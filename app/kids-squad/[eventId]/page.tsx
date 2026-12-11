@@ -2,7 +2,7 @@
 
 import { useActivityInfo } from '@/components/useActivityWording';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,6 +40,8 @@ const FILTERS: Filter[] = ['all', 'pending', 'arrived', 'absent'];
 
 const REFRESH_MS = 30_000;
 const REFRESH_JITTER_MS = 10_000;
+// 兩次更新至少間隔 10 秒（與伺服器名單快取相同）：連按重新整理、切換 App、重新載入頁面都不會一直打 API
+const MIN_REFRESH_MS = 10_000;
 
 const toMinutes = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map((v) => parseInt(v, 10));
@@ -114,8 +116,49 @@ export default function KidsSquadPage() {
     [sheetId]
   );
 
-  const load = useCallback(async () => {
+  // 上次更新時間與名單存在 sessionStorage：重新載入頁面時，10 秒內直接用上次的資料
+  const lastLoadKey = `${settingsKey}:lastLoad`;
+  const lastLoadAt = useRef(0);
+  const [cooldownLeft, setCooldownLeft] = useState(0);
+
+  useEffect(() => {
+    if (cooldownLeft <= 0) return;
+    const timer = setTimeout(
+      () => setCooldownLeft(Math.max(0, Math.ceil((lastLoadAt.current + MIN_REFRESH_MS - Date.now()) / 1000))),
+      1000
+    );
+    return () => clearTimeout(timer);
+  }, [cooldownLeft]);
+
+  const applyRoster = useCallback((data: { kids?: SquadKid[]; schedule?: ScheduleItem[] }, at: number) => {
+    setKids(data.kids || []);
+    setSchedule(data.schedule || []);
+    setNow(new Date(at));
+    setUpdatedAt(new Date(at).toLocaleTimeString('zh-TW', { hour12: false }));
+  }, []);
+
+  /** force：報到等操作後一定要更新；其他情況（手動、自動、回到前景）10 秒內只更新一次 */
+  const load = useCallback(async (force = false) => {
     if (!squad) return;
+    if (!force && Date.now() - lastLoadAt.current < MIN_REFRESH_MS) {
+      setCooldownLeft(Math.ceil((lastLoadAt.current + MIN_REFRESH_MS - Date.now()) / 1000));
+      return;
+    }
+    if (!force && lastLoadAt.current === 0) {
+      try {
+        const saved = JSON.parse(window.sessionStorage.getItem(lastLoadKey) || 'null');
+        if (saved?.squad === squad && Date.now() - saved.at < MIN_REFRESH_MS) {
+          lastLoadAt.current = saved.at;
+          applyRoster(saved, saved.at);
+          setCooldownLeft(Math.ceil((saved.at + MIN_REFRESH_MS - Date.now()) / 1000));
+          return;
+        }
+      } catch {
+        // 讀不到就照常載入
+      }
+    }
+    lastLoadAt.current = Date.now();
+    setCooldownLeft(Math.ceil(MIN_REFRESH_MS / 1000));
     setLoading(true);
     try {
       const data = await fetchRoster(squad);
@@ -125,16 +168,22 @@ export default function KidsSquadPage() {
         return;
       }
       setError(null);
-      setKids(data.data.kids || []);
-      setSchedule(data.data.schedule || []);
-      setNow(new Date());
-      setUpdatedAt(new Date().toLocaleTimeString('zh-TW', { hour12: false }));
+      const at = Date.now();
+      applyRoster(data.data, at);
+      try {
+        window.sessionStorage.setItem(
+          lastLoadKey,
+          JSON.stringify({ squad, at, kids: data.data.kids || [], schedule: data.data.schedule || [] })
+        );
+      } catch {
+        // 略過
+      }
     } catch {
       setError('網路錯誤，請檢查連線後再試');
     } finally {
       setLoading(false);
     }
-  }, [fetchRoster, squad]);
+  }, [fetchRoster, squad, lastLoadKey, applyRoster]);
 
   // 自動更新：每台裝置錯開時間（避免 30 支手機同一秒一起讀），畫面在背景時暫停，回到前景立即更新
   useEffect(() => {
@@ -212,6 +261,8 @@ export default function KidsSquadPage() {
     setSquad('');
     setKids([]);
     setMessage(null);
+    lastLoadAt.current = 0; // 換小隊後要立刻載入新小隊
+    setCooldownLeft(0);
   };
 
   const operator = `小隊長 ${leader}`;
@@ -250,7 +301,7 @@ export default function KidsSquadPage() {
         const data = await post('/api/kids/manager/toggle-contact', { identifier, attendeeName: kid.姓名 });
         setMessage(data.success ? `✅ 已更新 ${kid.姓名} 的聯繫狀態` : `❌ ${data.message || '操作失敗'}`);
       }
-      await load();
+      await load(true);
     } catch {
       setMessage('❌ 網路錯誤，請稍後再試');
     } finally {
@@ -477,8 +528,16 @@ export default function KidsSquadPage() {
                 </button>
               ))}
             </div>
-            <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading} aria-label="重新整理">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void load()}
+              disabled={loading || cooldownLeft > 0}
+              aria-label={cooldownLeft > 0 ? `${cooldownLeft} 秒後可再重新整理` : '重新整理'}
+              title={cooldownLeft > 0 ? `${cooldownLeft} 秒後可再重新整理` : '重新整理'}
+            >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              {cooldownLeft > 0 && !loading && <span className="ml-1 text-xs tabular-nums text-slate-500">{cooldownLeft}</span>}
             </Button>
           </div>
           {error && <p className="text-sm text-rose-700">{error}</p>}
