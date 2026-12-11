@@ -1161,9 +1161,20 @@ function normalizeClock(value: unknown): string {
  * 依標題名稱對應欄位（小隊、區域、開始、結束、地點），欄位順序可自由調整。
  * 分頁不存在時回傳 null（頁面會改用 public/groupSchedule.json）。
  */
+const kidsScheduleInflight = new Map<string, Promise<Record<string, SquadScheduleItem[]> | null>>();
+
 export async function getKidsSchedule(sheetId: string): Promise<Record<string, SquadScheduleItem[]> | null> {
   const cached = kidsScheduleCache.get(sheetId);
   if (cached && Date.now() - cached.fetchedAt < KIDS_SCHEDULE_CACHE_TTL_MS) return cached.data;
+  // 快取過期時，同時進來的請求（例如 30 位小隊長同時設定好小隊）共用同一次 Google API 讀取
+  const pending = kidsScheduleInflight.get(sheetId);
+  if (pending) return pending;
+  const promise = loadKidsSchedule(sheetId).finally(() => kidsScheduleInflight.delete(sheetId));
+  kidsScheduleInflight.set(sheetId, promise);
+  return promise;
+}
+
+async function loadKidsSchedule(sheetId: string): Promise<Record<string, SquadScheduleItem[]> | null> {
 
   const sheets = getGoogleSheetsClient();
   let values: any[][];

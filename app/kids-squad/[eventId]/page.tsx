@@ -165,9 +165,33 @@ export default function KidsSquadPage() {
   // 尚未選小隊：載入小隊清單
   useEffect(() => {
     if (squad) return;
-    fetchRoster('')
-      .then((data) => data?.success && setSquadOptions(data.data.squads || []))
-      .catch(() => setError('網路錯誤，請檢查連線後再試'));
+    // 載入失敗（例如多人同時開頁被 Google 限流）時顯示原因，並在 10~20 秒後自動重試，
+    // 不需要使用者自己重新整理（大家一起重新整理只會讓限流更嚴重）
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let active = true;
+    const loadSquads = () => {
+      fetchRoster('')
+        .then((data) => {
+          if (!active) return;
+          if (data?.success) {
+            setError(null);
+            setSquadOptions(data.data.squads || []);
+            return;
+          }
+          setError(data?.message || '小隊清單載入失敗，稍後自動重試');
+          timer = setTimeout(loadSquads, 10_000 + Math.floor(Math.random() * 10_000));
+        })
+        .catch(() => {
+          if (!active) return;
+          setError('網路錯誤，稍後自動重試');
+          timer = setTimeout(loadSquads, 10_000 + Math.floor(Math.random() * 10_000));
+        });
+    };
+    loadSquads();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [squad, fetchRoster]);
 
   const saveSettings = (e: React.FormEvent) => {

@@ -156,7 +156,7 @@ export async function createYearActivitySheet(folderId: string) {
 type MemoEntry<T> = { value?: T; expiresAt: number; pending?: Promise<T> };
 const memoStore = new Map<string, MemoEntry<unknown>>();
 
-async function memo<T>(key: string, ttlMs: number, load: () => Promise<T>, keep: (value: T) => boolean = () => true): Promise<T> {
+export async function memo<T>(key: string, ttlMs: number, load: () => Promise<T>, keep: (value: T) => boolean = () => true): Promise<T> {
   const entry = memoStore.get(key) as MemoEntry<T> | undefined;
   if (entry && 'value' in entry && entry.expiresAt > Date.now()) return entry.value as T;
   if (entry?.pending) return entry.pending;
