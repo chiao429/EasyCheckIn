@@ -16,6 +16,8 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
+# Cloud Run 會注入 PORT=8080；HOSTNAME 必須是 0.0.0.0，否則 standalone 伺服器只聽容器主機名稱
+ENV HOSTNAME=0.0.0.0
 
 RUN addgroup --system --gid 1001 nodejs \
   && adduser --system --uid 1001 nextjs

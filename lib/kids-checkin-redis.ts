@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { KidsCheckInPendingError } from '@/lib/google-sheets';
+import { getMongoDb, isMongoBackend } from '@/lib/mongo/client';
 
 export class KidsSheetBusyError extends Error {}
 
-// 報到寫入鎖（需設定 Upstash / Vercel KV）
+// 報到寫入鎖（需設定 Upstash / Vercel KV；STORAGE_BACKEND=mongodb 時改用 MongoDB 的 locks 集合）
 // - 只鎖這次要寫入的那幾列，不同家庭同時報到互不影響；同一位兒童不會被兩人同時寫入。
 // - 鎖有到期時間：寫入結果不確定（Google 5xx、逾時、函式被中止）時不主動解鎖，
 //   讓同工先重新查詢狀態，避免重複送出；最多 LOCK_TTL_MS 後自動失效，不會讓整場報到卡死。
@@ -16,7 +17,7 @@ export async function withKidsSheetWrite<T>(
   write: () => Promise<T>,
   rowIndexes?: number[],
 ): Promise<T> {
-  if (!process.env.KV_REST_API_URL && !process.env.UPSTASH_REDIS_REST_URL) return write();
+  if (!hasRedis() && !isMongoBackend()) return write();
 
   const owner = randomUUID();
   const keys = lockKeys(sheetId, rowIndexes);
@@ -65,8 +66,30 @@ async function releaseAll(keys: string[], owner: string) {
   await Promise.all(keys.map((key) => releaseKidsSheetWrite(key, owner)));
 }
 
+function hasRedis() {
+  return Boolean(process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL);
+}
+
+type LockDoc = { _id: string; owner: string; expiresAt: Date };
+
 /** 取得一把鎖；LOCK_TTL_MS 後自動失效。 */
 export async function reserveKidsSheetWrite(key: string, operationId: string) {
+  if (!hasRedis() && isMongoBackend()) {
+    const locks = (await getMongoDb()).collection<LockDoc>('locks');
+    const now = new Date();
+    try {
+      // 沒有鎖或鎖已過期時才取得（_id 唯一，兩人同時搶只有一人成功）
+      const result = await locks.updateOne(
+        { _id: key, expiresAt: { $lte: now } },
+        { $set: { owner: operationId, expiresAt: new Date(now.getTime() + LOCK_TTL_MS) } },
+        { upsert: true },
+      );
+      return result.upsertedCount + result.modifiedCount > 0;
+    } catch (error) {
+      if ((error as { code?: number }).code === 11000) return false;
+      throw error;
+    }
+  }
   const result = await redisCommand<string | null>([
     'SET', key, operationId, 'NX', 'PX', LOCK_TTL_MS,
   ]);
@@ -74,6 +97,10 @@ export async function reserveKidsSheetWrite(key: string, operationId: string) {
 }
 
 export async function releaseKidsSheetWrite(key: string, operationId: string) {
+  if (!hasRedis() && isMongoBackend()) {
+    await (await getMongoDb()).collection<LockDoc>('locks').deleteOne({ _id: key, owner: operationId });
+    return;
+  }
   await redisCommand<number>([
     'EVAL',
     "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0",

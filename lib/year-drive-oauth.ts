@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
 import { google } from 'googleapis';
-import { getGoogleSheetsClient } from '@/lib/google-sheets';
+import { getGoogleDriveClient, getGoogleSheetsClient } from '@/lib/google-sheets';
+import { isMongoBackend } from '@/lib/mongo/client';
 import { getYearRegistryId } from '@/lib/year-registry';
 
 const TOKEN_RANGE = '年度設定!L2';
@@ -54,12 +55,15 @@ export async function saveDriveRefreshToken(token: string) {
 }
 
 export async function isDriveConnected() {
+  // MongoDB 後端不需要 Google 帳號授權即可建立活動資料
+  if (isMongoBackend()) return true;
   const registryId = await getYearRegistryId();
   const result = await getGoogleSheetsClient().spreadsheets.values.get({ spreadsheetId: registryId, range: TOKEN_RANGE });
   return Boolean(result.data.values?.[0]?.[0]);
 }
 
 export async function getUserDriveClients() {
+  if (isMongoBackend()) return { sheets: getGoogleSheetsClient(), drive: getGoogleDriveClient() };
   const registryId = await getYearRegistryId();
   const result = await getGoogleSheetsClient().spreadsheets.values.get({ spreadsheetId: registryId, range: TOKEN_RANGE });
   const stored = result.data.values?.[0]?.[0];
