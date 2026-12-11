@@ -59,7 +59,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = await withKidsSheetWrite(sheetId, () => checkInKids(sheetId, identifier, rowIndex));
+    const result = await withKidsSheetWrite(
+      sheetId,
+      () => checkInKids(sheetId, identifier, rowIndex),
+      typeof rowIndex === 'number' ? [rowIndex] : undefined,
+    );
 
     if (eventId) {
       try {

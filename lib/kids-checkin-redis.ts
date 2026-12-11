@@ -3,12 +3,25 @@ import { KidsCheckInPendingError } from '@/lib/google-sheets';
 
 export class KidsSheetBusyError extends Error {}
 
-export async function withKidsSheetWrite<T>(sheetId: string, write: () => Promise<T>): Promise<T> {
+// 報到寫入鎖（需設定 Upstash / Vercel KV）
+// - 只鎖這次要寫入的那幾列，不同家庭同時報到互不影響；同一位兒童不會被兩人同時寫入。
+// - 鎖有到期時間：寫入結果不確定（Google 5xx、逾時、函式被中止）時不主動解鎖，
+//   讓同工先重新查詢狀態，避免重複送出；最多 LOCK_TTL_MS 後自動失效，不會讓整場報到卡死。
+// - 搶不到鎖時在伺服器端短暫等待再試，大多數情況同工不會看到「正在處理」。
+const LOCK_TTL_MS = 30_000;
+const LOCK_WAIT_MS = 4_000;
+
+export async function withKidsSheetWrite<T>(
+  sheetId: string,
+  write: () => Promise<T>,
+  rowIndexes?: number[],
+): Promise<T> {
   if (!process.env.KV_REST_API_URL && !process.env.UPSTASH_REDIS_REST_URL) return write();
 
   const owner = randomUUID();
-  if (!await reserveKidsSheetWrite(sheetId, owner)) {
-    throw new KidsSheetBusyError('這份名單正在處理報到，請先查詢報到狀態再操作。');
+  const keys = lockKeys(sheetId, rowIndexes);
+  if (!await acquireAll(keys, owner)) {
+    throw new KidsSheetBusyError('這位兒童正在由其他同工報到，請重新查詢報到狀態後再操作。');
   }
 
   let settled = false;
@@ -20,35 +33,54 @@ export async function withKidsSheetWrite<T>(sheetId: string, write: () => Promis
     settled = !(error instanceof KidsCheckInPendingError);
     throw error;
   } finally {
-    if (settled) await releaseKidsSheetWrite(sheetId, owner).catch((error) => {
+    if (settled) await releaseAll(keys, owner).catch((error) => {
       console.error('Unable to release settled kids sheet reservation:', error);
     });
   }
 }
 
-/**
- * A reservation survives a function exit. Release it only after the
- * Sheets operation is conclusively settled, never on a lease timeout.
- */
-export async function reserveKidsSheetWrite(sheetId: string, operationId: string) {
+function lockKeys(sheetId: string, rowIndexes?: number[]) {
+  const rows = Array.from(new Set((rowIndexes || []).filter((r) => Number.isInteger(r) && r >= 2))).sort((a, b) => a - b);
+  // 不知道要寫哪一列（以序號/姓名搜尋報到）時才鎖整份名單
+  return rows.length ? rows.map((row) => `easycheckin:kids:row-write:${sheetId}:${row}`) : [`easycheckin:kids:sheet-write2:${sheetId}`];
+}
+
+async function acquireAll(keys: string[], owner: string) {
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  for (;;) {
+    const taken: string[] = [];
+    let ok = true;
+    for (const key of keys) {
+      if (await reserveKidsSheetWrite(key, owner)) taken.push(key);
+      else { ok = false; break; }
+    }
+    if (ok) return true;
+    await releaseAll(taken, owner).catch(() => undefined);
+    if (Date.now() >= deadline) return false;
+    await new Promise((resolve) => setTimeout(resolve, 200 + Math.floor(Math.random() * 300)));
+  }
+}
+
+async function releaseAll(keys: string[], owner: string) {
+  await Promise.all(keys.map((key) => releaseKidsSheetWrite(key, owner)));
+}
+
+/** 取得一把鎖；LOCK_TTL_MS 後自動失效。 */
+export async function reserveKidsSheetWrite(key: string, operationId: string) {
   const result = await redisCommand<string | null>([
-    'SET', reservationKey(sheetId), operationId, 'NX',
+    'SET', key, operationId, 'NX', 'PX', LOCK_TTL_MS,
   ]);
   return result === 'OK';
 }
 
-export async function releaseKidsSheetWrite(sheetId: string, operationId: string) {
+export async function releaseKidsSheetWrite(key: string, operationId: string) {
   await redisCommand<number>([
     'EVAL',
     "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0",
     1,
-    reservationKey(sheetId),
+    key,
     operationId,
   ]);
-}
-
-function reservationKey(sheetId: string) {
-  return `easycheckin:kids:sheet-write:${sheetId}`;
 }
 
 async function redisCommand<T>(command: Array<string | number>): Promise<T> {
