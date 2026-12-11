@@ -1,6 +1,6 @@
 'use client';
 
-import { useActivityWording } from '@/components/useActivityWording';
+import { useActivityInfo } from '@/components/useActivityWording';
 
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -27,7 +27,7 @@ const LIST_MODES = ['all', 'checked', 'cancelled', 'unchecked', 'contacted', 'to
 type ListMode = (typeof LIST_MODES)[number];
 
 export default function KidsDashboardPage() {
-  const wording = useActivityWording();
+  const { wording, name: activityName } = useActivityInfo();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -296,7 +296,9 @@ export default function KidsDashboardPage() {
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
             <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-stone-950">
-              {wording("\n              兒童出席狀況儀表板\n            ")}</h1>
+              {wording("\n              兒童出席狀況儀表板\n            ")}
+              {activityName && <span className="ml-2">{activityName}</span>}
+            </h1>
             <p className="text-sm text-stone-700 mt-1">{wording("即時觀看兒童出席狀況")}</p>
           </div>
           <div className="flex flex-col items-end gap-2">
