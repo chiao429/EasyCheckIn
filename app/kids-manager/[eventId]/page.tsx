@@ -663,6 +663,17 @@ export default function KidsManagerPage() {
                     <div className="grid grid-cols-2 gap-2 pt-2 border-t mt-2 sm:flex sm:flex-wrap">
                       {selected.已到 !== 'TRUE' && selected.已到 !== 'CANCELLED' && (
                         <Button
+                          variant="outline"
+                          size="sm"
+                          className="border-amber-300 text-amber-700 hover:bg-amber-50"
+                          onClick={handleMarkCancelled}
+                          disabled={actionLoading}
+                        >
+                          {wording("\n                          標記為不會出席\n                        ")}</Button>
+                      )}
+
+                      {selected.已到 !== 'TRUE' && selected.已到 !== 'CANCELLED' && (
+                        <Button
                           variant="default"
                           size="sm"
                           className="bg-emerald-600 hover:bg-emerald-700 text-white"
@@ -681,17 +692,6 @@ export default function KidsManagerPage() {
                           disabled={actionLoading}
                         >
                           {wording("\n                          取消報到（允許重報）\n                        ")}</Button>
-                      )}
-
-                      {selected.已到 !== 'TRUE' && selected.已到 !== 'CANCELLED' && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="border-amber-300 text-amber-700 hover:bg-amber-50"
-                          onClick={handleMarkCancelled}
-                          disabled={actionLoading}
-                        >
-                          {wording("\n                          標記為不會出席\n                        ")}</Button>
                       )}
 
                       {selected.已到 === 'CANCELLED' && (

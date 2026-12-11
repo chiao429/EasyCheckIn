@@ -1,4 +1,5 @@
-import { google } from 'googleapis';
+import { randomInt } from 'node:crypto';
+import { google, type sheets_v4 } from 'googleapis';
 
 // 共用：從 Google Sheet 連結或 ID 中抽出 Sheet ID
 export function extractSheetIdFromUrl(urlOrId: string): string {
@@ -1088,6 +1089,7 @@ export function invalidateKidsCache(sheetId: string) {
 // ───────── 兒童版：小隊時間表（活動試算表的「小隊時間表」分頁） ─────────
 
 export const KIDS_SCHEDULE_TAB = '小隊時間表';
+const kidsScheduleHeaders = ['小隊', '區域', '開始', '結束', '地點'];
 
 export interface SquadScheduleItem {
   area: string;
@@ -1123,7 +1125,7 @@ export async function getKidsSchedule(sheetId: string): Promise<Record<string, S
   try {
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: sheetId,
-      range: `'${KIDS_SCHEDULE_TAB}'!A1:Z`,
+      range: `'${KIDS_SCHEDULE_TAB}'`,
     });
     values = response.data.values || [];
   } catch (error: any) {
@@ -1138,7 +1140,7 @@ export async function getKidsSchedule(sheetId: string): Promise<Record<string, S
 
   const header = (values[0] || []).map((h) => (h || '').toString().trim());
   const col = (name: string) => header.indexOf(name);
-  const [cTeam, cArea, cStart, cEnd, cPlace] = ['小隊', '區域', '開始', '結束', '地點'].map(col);
+  const [cTeam, cArea, cStart, cEnd, cPlace] = kidsScheduleHeaders.map(col);
   if (cTeam === -1 || cStart === -1 || cEnd === -1) {
     throw new Error(`「${KIDS_SCHEDULE_TAB}」分頁缺少必要欄位：小隊、開始、結束`);
   }
@@ -1232,4 +1234,49 @@ export async function getKidsBySquad(sheetId: string): Promise<{ squadTitle: str
     bySquad.set(squad, [...(bySquad.get(squad) ?? []), kid]);
   });
   return { squadTitle: headerRow[squadCol] || '所屬小隊', bySquad };
+}
+
+export async function saveKidsSchedule(spreadsheetId: string, entries: string[][]) {
+  const sheets = getGoogleSheetsClient();
+  const metadata = await sheets.spreadsheets.get({
+    spreadsheetId, fields: 'sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))',
+  });
+  const existing = metadata.data.sheets?.find(sheet => sheet.properties?.title === KIDS_SCHEDULE_TAB)?.properties;
+  const sheetId = existing?.sheetId ?? randomInt(1, 2 ** 31);
+  const requests: sheets_v4.Schema$Request[] = [];
+  const values = [kidsScheduleHeaders, ...entries];
+  const cell = (value: string) => ({ userEnteredValue: { stringValue: value } });
+
+  if (!existing) {
+    requests.push({ addSheet: { properties: {
+      sheetId, title: KIDS_SCHEDULE_TAB, gridProperties: {
+        rowCount: Math.max(1000, values.length), columnCount: kidsScheduleHeaders.length,
+      },
+    } } });
+    requests.push({ updateCells: {
+      start: { sheetId, rowIndex: 0, columnIndex: 0 },
+      rows: values.map(row => ({ values: row.map(cell) })),
+      fields: 'userEnteredValue',
+    } });
+  } else {
+    const header = (await sheets.spreadsheets.values.get({
+      spreadsheetId, range: `'${KIDS_SCHEDULE_TAB}'!1:1`,
+    })).data.values?.[0] || [];
+    let nextColumn = header.length;
+    const columns = kidsScheduleHeaders.map(label => {
+      const index = header.findIndex(value => String(value).trim() === label);
+      return index < 0 ? nextColumn++ : index;
+    });
+    const rowCount = existing.gridProperties?.rowCount ?? 0;
+    const columnCount = existing.gridProperties?.columnCount ?? 0;
+    if (values.length > rowCount) requests.push({ appendDimension: { sheetId, dimension: 'ROWS', length: values.length - rowCount } });
+    if (nextColumn > columnCount) requests.push({ appendDimension: { sheetId, dimension: 'COLUMNS', length: nextColumn - columnCount } });
+    columns.forEach((column, index) => requests.push({ updateCells: {
+      range: { sheetId, startRowIndex: 0, endRowIndex: Math.max(rowCount, values.length), startColumnIndex: column, endColumnIndex: column + 1 },
+      rows: values.map(row => ({ values: [cell(row[index])] })),
+      fields: 'userEnteredValue',
+    } }));
+  }
+  await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests } });
+  kidsScheduleCache.delete(spreadsheetId);
 }

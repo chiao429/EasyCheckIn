@@ -678,6 +678,19 @@ export default function KidsCheckPage() {
                               </td>
                               <td className="p-3">
                                 <div className="flex flex-wrap gap-2 text-xs">
+                                  {attendee.已到 !== 'TRUE' && attendee.已到 !== 'CANCELLED' && (
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      className="h-7 px-2 text-xs border-amber-300 text-amber-700 hover:bg-amber-50"
+                                      onClick={() => handleRowMarkCancelled(attendee)}
+                                      disabled={
+                                        rowActionLoading ===
+                                        (attendee.序號 || attendee.姓名) + '-cancelled'
+                                      }
+                                    >
+                                      {wording("\n                                      標記為不會出席\n                                    ")}</Button>
+                                  )}
                                   {attendee.已到 === 'TRUE' && (
                                     <Button
                                       variant="outline"
@@ -701,19 +714,6 @@ export default function KidsCheckPage() {
                                       }
                                     >
                                       {wording("\n                                      恢復為未報到\n                                    ")}</Button>
-                                  )}
-                                  {attendee.已到 !== 'TRUE' && attendee.已到 !== 'CANCELLED' && (
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      className="h-7 px-2 text-xs border-amber-300 text-amber-700 hover:bg-amber-50"
-                                      onClick={() => handleRowMarkCancelled(attendee)}
-                                      disabled={
-                                        rowActionLoading ===
-                                        (attendee.序號 || attendee.姓名) + '-cancelled'
-                                      }
-                                    >
-                                      {wording("\n                                      標記為不會出席\n                                    ")}</Button>
                                   )}
                                   {attendee.已到 !== 'TRUE' && attendee.已到 !== 'CANCELLED' && (
                                     <Button

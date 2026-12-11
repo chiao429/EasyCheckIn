@@ -87,8 +87,9 @@ export default function YearsPage() {
     const response = await fetch('/api/admin/years', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'login', password }) });
     const data = await response.json();
     if (!data.success) { setMessage(data.message || '登入失敗'); return; }
-    if (new URLSearchParams(window.location.search).get('next') === 'activities') {
-      window.location.assign('/activities');
+    const next = new URLSearchParams(window.location.search).get('next');
+    if (next === 'activities' || next === 'squad-schedule') {
+      window.location.assign(`/${next}`);
       return;
     }
     setAuthenticated(true); setPassword(''); await load();

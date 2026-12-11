@@ -455,14 +455,6 @@ export default function KidsSquadPage() {
                 ) : (
                   <>
                     <Button
-                      size="sm"
-                      className="bg-emerald-600 text-white hover:bg-emerald-700"
-                      disabled={busy}
-                      onClick={() => runAction(k, 'checkin')}
-                    >
-                      {busy ? '處理中…' : wording('報到')}
-                    </Button>
-                    <Button
                       variant="outline"
                       size="sm"
                       className="border-amber-300 text-amber-700 hover:bg-amber-50"
@@ -470,6 +462,14 @@ export default function KidsSquadPage() {
                       onClick={() => runAction(k, 'absent')}
                     >
                       {wording("\n                      不會出席\n                    ")}</Button>
+                    <Button
+                      size="sm"
+                      className="bg-emerald-600 text-white hover:bg-emerald-700"
+                      disabled={busy}
+                      onClick={() => runAction(k, 'checkin')}
+                    >
+                      {busy ? '處理中…' : wording('報到')}
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"
