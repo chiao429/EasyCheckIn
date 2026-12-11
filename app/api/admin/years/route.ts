@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { getGoogleSheetsClient } from '@/lib/google-sheets';
 import { isDriveConnected } from '@/lib/year-drive-oauth';
+import { isMongoBackend } from '@/lib/mongo/client';
 import { activityBindings, clearYearLookupCache, createEventSheets, createYearActivitySheet, deleteDriveFiles, driveFolderId, hasYearAdminSession, makeYearAdminToken, readYearConfigs, registerLegacyConfigForQrCompatibility, registryConfigured, resolveYearEvent, validateYearConfig, YEAR_ADMIN_COOKIE } from '@/lib/year-registry';
 
 export const runtime = 'nodejs';
@@ -12,7 +13,7 @@ export const runtime = 'nodejs';
 export async function GET() {
   if (!(await hasYearAdminSession())) return NextResponse.json({ success: false }, { status: 401 });
   try {
-    return NextResponse.json({ success: true, driveConnected: await isDriveConnected(), ...(await readYearConfigs()) });
+    return NextResponse.json({ success: true, driveConnected: await isDriveConnected(), storageBackend: isMongoBackend() ? 'mongodb' : 'google', ...(await readYearConfigs()) });
   } catch (error) {
     return NextResponse.json({ success: false, message: error instanceof Error ? error.message : '無法讀取年度設定' }, { status: 500 });
   }
@@ -226,7 +227,8 @@ export async function POST(request: NextRequest) {
     if (body.action === 'create') {
       const year = String(body.year || '').trim();
       const name = String(body.name || '').trim();
-      const folderInput = String(body.folderUrl || '').trim();
+      // MongoDB 模式沒有真的 Drive 資料夾：未填時以年度當作分組名稱
+      const folderInput = String(body.folderUrl || '').trim() || (isMongoBackend() && /^\d{4}$/.test(year) ? `y${year}` : '');
       const folderId = driveFolderId(folderInput);
       if (!/^\d{4}$/.test(year) || !name || !folderId) {
         return NextResponse.json({ success: false, message: '請填入有效年度、名稱和年度 Drive 資料夾連結' }, { status: 400 });
