@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getGoogleSheetsClient, logManagerAction, invalidateKidsCache } from '@/lib/google-sheets';
-import { resolveRequestedActivity } from '@/lib/year-registry';
+import { ACTIVITY_CLOSED_MESSAGE, resolveRequestedActivity } from '@/lib/year-registry';
 
 export async function POST(request: NextRequest) {
   try {
@@ -14,7 +14,8 @@ export async function POST(request: NextRequest) {
       configId?: string;
       markContacted?: boolean;
     };
-    const { sheetId, logSheetId } = await resolveRequestedActivity(eventId || null, requestedSheetId || null, configId);
+    const { sheetId, logSheetId, archived } = await resolveRequestedActivity(eventId || null, requestedSheetId || null, configId, false, true);
+    if (archived) return NextResponse.json({ success: false, message: ACTIVITY_CLOSED_MESSAGE }, { status: 409 });
 
     if (!sheetId || !identifier || !eventId) {
       return NextResponse.json(

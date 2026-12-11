@@ -1,6 +1,7 @@
 'use client';
 
 import { useActivityInfo } from '@/components/useActivityWording';
+import { ActivityClosed } from '@/components/ActivityClosed';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -41,7 +42,7 @@ interface SquadScheduleItem {
 type SquadScheduleMap = Record<string, SquadScheduleItem[]>;
 
 export default function KidsManagerPage() {
-  const { wording, name: activityName } = useActivityInfo();
+  const { wording, name: activityName, archived } = useActivityInfo();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -623,6 +624,8 @@ export default function KidsManagerPage() {
   const tabBorder = activeTab === 'checkin' ? 'border-emerald-400' : 'border-blue-400';
   const showStaffInput = editingStaff || !staffName.trim();
 
+  // 活動已封存：只顯示「此活動已關閉」，不顯示任何操作畫面
+  if (archived) return <ActivityClosed name={activityName} />;
   return (
     <div className="min-h-screen craft-field p-3 sm:p-4 md:p-8 flex flex-col">
       <div className="w-full max-w-2xl mx-auto space-y-6 flex-1 min-w-0">

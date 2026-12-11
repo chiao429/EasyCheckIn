@@ -1,6 +1,7 @@
 'use client';
 
 import { useActivityInfo } from '@/components/useActivityWording';
+import { ActivityClosed } from '@/components/ActivityClosed';
 import { householdContactCovers } from '@/lib/kids-household';
 
 import { useState, useEffect } from 'react';
@@ -24,7 +25,7 @@ interface Attendee {
 }
 
 export default function KidsCheckPage() {
-  const { wording, name: activityName } = useActivityInfo();
+  const { wording, name: activityName, archived } = useActivityInfo();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -389,6 +390,8 @@ export default function KidsCheckPage() {
     fetchAttendees('all');
   }, [activeTab]);
 
+  // 活動已封存：只顯示「此活動已關閉」，不顯示任何操作畫面
+  if (archived) return <ActivityClosed name={activityName} />;
   return (
     <div className="min-h-screen craft-field p-4 md:p-8 flex flex-col">
       <div className="max-w-7xl mx-auto space-y-6 flex-1">

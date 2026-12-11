@@ -12,10 +12,12 @@ export function useActivityInfo(version: '兒童' | '同工' = '兒童') {
   const configId = query.get('configId') || '';
   const [home, setHome] = useState(false);
   const [name, setName] = useState('');
+  const [archived, setArchived] = useState(false);
   useEffect(() => {
     let active = true;
     setHome(false);
     setName('');
+    setArchived(false);
     if (!eventId) return;
     const controller = new AbortController();
     const search = new URLSearchParams({ onlyEventId: eventId, configId });
@@ -23,16 +25,17 @@ export function useActivityInfo(version: '兒童' | '同工' = '兒童') {
       .then((response) => response.json())
       .then((body) => {
         if (!active || !body.success) return;
-        const events = (body.data || []) as { eventType: string; name?: string; version?: string }[];
+        const events = (body.data || []) as { eventType: string; name?: string; version?: string; archived?: boolean }[];
         setHome(events.some((event) => event.eventType === '回家'));
         // 同一活動代碼若有同工版與兒童版，依頁面版本優先取對應的名稱
         const match = events.find((event) => event.version === version) || events[0];
         setName(String(match?.name || '').trim());
+        setArchived(Boolean(match?.archived));
       })
       .catch(() => {});
     return () => { active = false; controller.abort(); };
   }, [eventId, configId, version]);
-  return { name, wording: (value: string) => activityWording(value, home) };
+  return { name, archived, wording: (value: string) => activityWording(value, home) };
 }
 
 export function useActivityWording() {

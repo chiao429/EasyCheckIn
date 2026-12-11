@@ -2,7 +2,7 @@ import { KidsSheetBusyError, withKidsSheetWrite } from '@/lib/kids-checkin-redis
 import { KidsCheckInPendingError } from '@/lib/google-sheets';
 import { NextRequest, NextResponse } from 'next/server';
 import { checkInKids, logManagerAction } from '@/lib/google-sheets';
-import { resolveRequestedActivity } from '@/lib/year-registry';
+import { ACTIVITY_CLOSED_MESSAGE, resolveRequestedActivity } from '@/lib/year-registry';
 
 let currentWindowStart = Date.now();
 let requestCountInWindow = 0;
@@ -49,7 +49,8 @@ export async function POST(request: NextRequest) {
       rowIndex?: number;
       configId?: string;
     };
-    const { checkinClosed, sheetId, logSheetId } = await resolveRequestedActivity(eventId || null, requestedSheetId || null, configId, true);
+    const { archived, checkinClosed, sheetId, logSheetId } = await resolveRequestedActivity(eventId || null, requestedSheetId || null, configId, true);
+    if (archived) return NextResponse.json({ success: false, message: ACTIVITY_CLOSED_MESSAGE }, { status: 409 });
     if (checkinClosed) return NextResponse.json({ success: false, message: '此活動目前未開放報到' }, { status: 409 });
 
     if (!identifier || !sheetId) {

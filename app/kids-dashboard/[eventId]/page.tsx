@@ -1,6 +1,7 @@
 'use client';
 
 import { useActivityInfo } from '@/components/useActivityWording';
+import { ActivityClosed } from '@/components/ActivityClosed';
 import { householdContactCovers } from '@/lib/kids-household';
 
 import { useEffect, useState } from 'react';
@@ -30,7 +31,7 @@ const LIST_MODES = ['all', 'checked', 'cancelled', 'unchecked', 'contacted', 'to
 type ListMode = (typeof LIST_MODES)[number];
 
 export default function KidsDashboardPage() {
-  const { wording, name: activityName } = useActivityInfo();
+  const { wording, name: activityName, archived } = useActivityInfo();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -297,6 +298,8 @@ export default function KidsDashboardPage() {
     setShowDetails(true);
   };
 
+  // 活動已封存：只顯示「此活動已關閉」，不顯示任何操作畫面
+  if (archived) return <ActivityClosed name={activityName} />;
   if (!hydrated) {
     return null;
   }

@@ -13,6 +13,7 @@ async function loadEvents(onlyEventId?: string, requestedConfigId?: string, home
     let configId: string | undefined;
     let settings: Awaited<ReturnType<typeof readActivitySettings>> | undefined;
     let acceptsCheckins = true;
+    let configArchived = false;
     let currentYear: { year: string; name: string; folderUrl: string } | null = null;
     if (registryConfigured()) {
       const registry = await readYearConfigs();
@@ -25,6 +26,7 @@ async function loadEvents(onlyEventId?: string, requestedConfigId?: string, home
       }
       configSheetId = selected.configSheetId;
       acceptsCheckins = selected.acceptsCheckins;
+      configArchived = selected.status === 'archived';
       settings = await readActivitySettings(registry.registryId);
       configId = selected.configId;
       currentYear = {
@@ -70,6 +72,8 @@ async function loadEvents(onlyEventId?: string, requestedConfigId?: string, home
 
         return [{
           checkinOpen,
+          // 活動或整個年度設定已封存：前台各頁只顯示「此活動已關閉」
+          archived: configArchived || state === 'archived',
           eventId,
           name,
           sheetId,
