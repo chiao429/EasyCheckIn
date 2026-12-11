@@ -1,6 +1,6 @@
 'use client';
 
-import { useActivityWording } from '@/components/useActivityWording';
+import { useActivityInfo } from '@/components/useActivityWording';
 
 import { useCallback, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -17,7 +17,7 @@ import {
 import { CheckCircle2, XCircle, Loader2, UserCheck } from 'lucide-react';
 
 export default function CheckInPage() {
-  const wording = useActivityWording();
+  const { wording, name: activityName } = useActivityInfo('同工');
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -136,7 +136,7 @@ export default function CheckInPage() {
           <div className="mx-auto w-16 h-16 bg-primary rounded-full flex items-center justify-center mb-2">
             <UserCheck className="w-8 h-8 text-primary-foreground" />
           </div>
-          <CardTitle className="text-3xl">{wording("簽到")}</CardTitle>
+          <CardTitle className="text-3xl">{wording("簽到")}{activityName && <span className="ml-2">{activityName}</span>}</CardTitle>
           <CardDescription className="text-base">
             {wording("\n            請輸入您的姓名（全名）進行簽到\n          ")}</CardDescription>
         </CardHeader>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useActivityWording } from '@/components/useActivityWording';
+import { useActivityInfo } from '@/components/useActivityWording';
 
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -49,7 +49,7 @@ interface Attendee {
 }
 
 export default function AdminPage() {
-  const wording = useActivityWording();
+  const { wording, name: activityName } = useActivityInfo('同工');
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -749,7 +749,7 @@ export default function AdminPage() {
               <ArrowLeft className="h-4 w-4" />
               返回活動列表
             </Link>
-            <h1 className="text-3xl font-bold text-slate-900">活動管理後台</h1>
+            <h1 className="text-3xl font-bold text-slate-900">活動管理後台{activityName && <span className="ml-2">{activityName}</span>}</h1>
             <p className="text-slate-600 mt-1">活動 ID: {eventId}</p>
           </div>
           <div className="flex flex-wrap gap-2 justify-end">
