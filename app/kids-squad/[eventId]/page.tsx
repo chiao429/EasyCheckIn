@@ -33,6 +33,7 @@ interface ScheduleItem {
 }
 
 type Filter = 'all' | 'pending' | 'arrived' | 'absent';
+const FILTERS: Filter[] = ['all', 'pending', 'arrived', 'absent'];
 
 const REFRESH_MS = 30_000;
 
@@ -49,6 +50,7 @@ export default function KidsSquadPage() {
   const configId = searchParams.get('configId') || undefined;
   const sheetId = searchParams.get('sheet') || eventId;
   const settingsKey = `easycheck_kids_squad:${eventId}`;
+  const filterKey = `easycheck_kids_squad_filter:${eventId}`;
 
   const [ready, setReady] = useState(false);
   const [squad, setSquad] = useState('');
@@ -61,7 +63,18 @@ export default function KidsSquadPage() {
 
   const [kids, setKids] = useState<SquadKid[]>([]);
   const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilterState] = useState<Filter>('all');
+  // 記住上次選的篩選，下次打開或重新整理時沿用
+  const setFilter = (next: Filter) => {
+    setFilterState(next);
+    try {
+      window.localStorage.setItem(filterKey, next);
+    } catch {
+      // 略過
+    }
+  };
+  // 報到／聯繫分成頁籤，避免同一張卡片上誤按
+  const [activeTab, setActiveTab] = useState<'checkin' | 'contact'>('checkin');
   const [loading, setLoading] = useState(false);
   const [busyRow, setBusyRow] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -78,11 +91,13 @@ export default function KidsSquadPage() {
       if (saved?.squad) setSquad(saved.squad);
       if (saved?.leader) setLeader(saved.leader);
       setDraftLeader(saved?.leader || '');
+      const savedFilter = window.localStorage.getItem(filterKey);
+      if (savedFilter && FILTERS.includes(savedFilter as Filter)) setFilterState(savedFilter as Filter);
     } catch {
       // 無痕模式等情況讀不到就略過
     }
     setReady(true);
-  }, [settingsKey]);
+  }, [settingsKey, filterKey]);
 
   const fetchRoster = useCallback(
     async (targetSquad: string) => {
@@ -143,7 +158,6 @@ export default function KidsSquadPage() {
     }
     setSquad(next.squad);
     setLeader(next.leader);
-    setFilter('all');
   };
 
   const changeSquad = () => {
@@ -316,6 +330,23 @@ export default function KidsSquadPage() {
     { key: 'absent', label: wording('不會出席'), n: counts.absent },
   ];
 
+  const TABS = [
+    { id: 'checkin' as const, label: wording('報到'), active: 'bg-emerald-600 text-white hover:bg-emerald-700' },
+    { id: 'contact' as const, label: '聯繫', active: 'bg-blue-600 text-white hover:bg-blue-700' },
+  ];
+  const tabBorder = activeTab === 'checkin' ? 'border-emerald-400' : 'border-blue-400';
+  const switchTab = (tab: 'checkin' | 'contact') => {
+    setActiveTab(tab);
+    setMessage(null);
+  };
+
+  const messageTone = message?.startsWith('✅') ? 'success' : message?.startsWith('❌') ? 'error' : 'info';
+  const messageClass = {
+    success: 'border-emerald-300 bg-emerald-50 text-emerald-900',
+    error: 'border-rose-300 bg-rose-50 text-rose-900',
+    info: 'border-amber-300 bg-amber-50 text-amber-900',
+  }[messageTone];
+
   return shell(
     <>
       <Card className="shadow-md">
@@ -397,18 +428,54 @@ export default function KidsSquadPage() {
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </Button>
           </div>
-          {message && <p className="text-sm text-slate-700">{wording(message)}</p>}
           {error && <p className="text-sm text-rose-700">{error}</p>}
         </CardContent>
       </Card>
 
-      <div className="space-y-2">
+      {/* 模式頁籤：報到在前（預設），顏色區分 */}
+      <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 shadow-sm" role="tablist" aria-label="小隊操作">
+        {TABS.map((tab) => (
+          <button
+            key={tab.id}
+            id={`kids-squad-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            aria-controls="kids-squad-tab-panel"
+            tabIndex={activeTab === tab.id ? 0 : -1}
+            disabled={busyRow !== null}
+            className={`h-12 rounded-md text-base font-semibold transition-colors after:hidden disabled:opacity-50 ${
+              activeTab === tab.id ? tab.active : 'text-slate-600 hover:bg-white'
+            }`}
+            onClick={() => switchTab(tab.id)}
+            onKeyDown={(event) => {
+              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+              event.preventDefault();
+              const next = event.key === 'Home' ? 'checkin' : event.key === 'End' ? 'contact'
+                : tab.id === 'checkin' ? 'contact' : 'checkin';
+              switchTab(next);
+              document.getElementById(`kids-squad-tab-${next}`)?.focus();
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* 回饋訊息：依成功／失敗上色，捲動時停在畫面上方 */}
+      {message && (
+        <div role="status" className={`sticky top-2 z-10 rounded-md border px-3 py-2 text-sm font-medium shadow-sm ${messageClass}`}>
+          {wording(message)}
+        </div>
+      )}
+
+      <div id="kids-squad-tab-panel" role="tabpanel" aria-labelledby={`kids-squad-tab-${activeTab}`} className="space-y-2">
         {visible.map((k) => {
           const busy = busyRow === k.rowIndex;
           const arrived = k.已到 === 'TRUE';
           const absent = k.已到 === 'CANCELLED';
           return (
-            <div key={k.rowIndex} className="rounded-lg border bg-white p-3 shadow-sm">
+            <div key={k.rowIndex} className={`rounded-lg border-2 bg-white p-3 shadow-sm ${tabBorder}`}>
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-lg font-semibold">
@@ -426,7 +493,7 @@ export default function KidsSquadPage() {
               </div>
 
               <div className="mt-1 space-y-0.5 text-sm text-slate-700">
-                {(k.家長 || k.電話) && (
+                {activeTab === 'checkin' && (k.家長 || k.電話) && (
                   <p className="flex flex-wrap items-center gap-x-2">
                     <span>家長：{k.家長 || '—'}</span>
                     {k.電話 && (
@@ -445,45 +512,75 @@ export default function KidsSquadPage() {
                 {k.備註 && <p className="text-xs text-amber-800">備註：{k.備註}</p>}
               </div>
 
-              <div className="mt-2 grid grid-cols-2 gap-2 border-t pt-2 sm:flex sm:flex-wrap">
-                {arrived ? (
-                  <Button variant="outline" size="sm" disabled={busy} onClick={() => runAction(k, 'cancel')}>
-                    {wording("\n                    取消報到\n                  ")}</Button>
-                ) : absent ? (
-                  <Button variant="outline" size="sm" disabled={busy} onClick={() => runAction(k, 'restore')}>
-                    {wording("\n                    恢復為未報到\n                  ")}</Button>
-                ) : (
-                  <>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="border-amber-300 text-amber-700 hover:bg-amber-50"
-                      disabled={busy}
-                      onClick={() => runAction(k, 'absent')}
-                    >
-                      {wording("\n                      不會出席\n                    ")}</Button>
-                    <Button
-                      size="sm"
-                      className="bg-emerald-600 text-white hover:bg-emerald-700"
-                      disabled={busy}
-                      onClick={() => runAction(k, 'checkin')}
-                    >
-                      {busy ? '處理中…' : wording('報到')}
+              {activeTab === 'checkin' ? (
+                <div className="mt-2 space-y-2 border-t pt-2">
+                  {arrived ? (
+                    <Button variant="outline" className="w-full border-slate-300 text-slate-700" disabled={busy} onClick={() => runAction(k, 'cancel')}>
+                      {wording('取消報到')}
                     </Button>
+                  ) : absent ? (
+                    <Button variant="outline" className="w-full border-slate-300 text-slate-700" disabled={busy} onClick={() => runAction(k, 'restore')}>
+                      {wording('恢復為未報到')}
+                    </Button>
+                  ) : (
+                    <>
+                      <Button
+                        className="h-12 w-full bg-emerald-600 text-lg font-semibold text-white hover:bg-emerald-700"
+                        disabled={busy}
+                        onClick={() => runAction(k, 'checkin')}
+                      >
+                        <UserCheck className="mr-2 h-5 w-5" />
+                        {busy ? '處理中…' : wording('報到')}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="border-amber-300 text-amber-700 hover:bg-amber-50"
+                        disabled={busy}
+                        onClick={() => runAction(k, 'absent')}
+                      >
+                        <Ban className="mr-1 h-4 w-4" />
+                        {wording('標記為不會出席')}
+                      </Button>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-2 space-y-2 border-t pt-2">
+                  <div className="rounded-md bg-blue-50 px-3 py-2">
+                    <p className="text-xs text-blue-800">家長</p>
+                    <p className="text-base font-semibold text-slate-900">{k.家長 || '未填寫'}</p>
+                    {k.電話 ? (
+                      <a href={`tel:${k.電話.replace(/[^\d+]/g, '')}`} className="mt-1 inline-flex items-center gap-1 text-lg font-bold text-blue-700 underline">
+                        <Phone className="h-4 w-4" />
+                        {k.電話}
+                      </a>
+                    ) : (
+                      <p className="text-sm text-slate-600">未填寫電話</p>
+                    )}
+                  </div>
+                  {arrived || absent ? (
+                    <p className="text-sm text-slate-600">
+                      {arrived ? wording('這位兒童已報到，不需要聯繫。') : wording('這位兒童已標記為不會出席。')}
+                    </p>
+                  ) : k.已聯繫 ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-green-700">✓ 已聯繫</span>
+                      <Button variant="outline" size="sm" className="border-slate-300 text-slate-700" disabled={busy} onClick={() => runAction(k, 'contact')}>
+                        改為待聯繫
+                      </Button>
+                    </div>
+                  ) : (
                     <Button
-                      variant="outline"
-                      size="sm"
-                      className={`col-span-2 sm:col-span-1 ${k.已聯繫
-                        ? 'border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100'
-                        : 'border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100'}`}
+                      className="h-12 w-full bg-blue-600 text-lg font-semibold text-white hover:bg-blue-700"
                       disabled={busy}
                       onClick={() => runAction(k, 'contact')}
                     >
-                      {k.已聯繫 ? '改為待聯繫' : '標記已聯繫'}
+                      {busy ? '處理中…' : '標記為已聯繫'}
                     </Button>
-                  </>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}
