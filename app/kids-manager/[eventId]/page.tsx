@@ -52,7 +52,8 @@ export default function KidsManagerPage() {
   const [activeTab, setActiveTab] = useState<'contact' | 'checkin'>('checkin');
   const [keyword, setKeyword] = useState('');
   const [staffName, setStaffName] = useState('');
-  const [editingStaff, setEditingStaff] = useState(false);
+  // 名稱輸入框：沒有已存的名稱時保持展開，按「完成」後才縮成一行
+  const [editingStaff, setEditingStaff] = useState(true);
   const [results, setResults] = useState<Attendee[]>([]);
   const [selected, setSelected] = useState<Attendee | null>(null);
   const [loading, setLoading] = useState(false);
@@ -132,6 +133,7 @@ export default function KidsManagerPage() {
     const saved = window.localStorage.getItem('easycheck_kids_manager_staff_name');
     if (saved) {
       setStaffName(saved);
+      setEditingStaff(false);
     }
   }, []);
 
@@ -666,7 +668,7 @@ export default function KidsManagerPage() {
                       aria-controls="kids-manager-tab-panel"
                       tabIndex={activeTab === tab.id ? 0 : -1}
                       disabled={actionLoading}
-                      className={`h-12 rounded-md text-base font-semibold transition-colors disabled:opacity-50 ${
+                      className={`h-12 rounded-md text-base font-semibold transition-colors after:hidden disabled:opacity-50 ${
                         activeTab === tab.id ? tab.active : 'text-slate-600 hover:bg-white'
                       }`}
                       onClick={() => { setActiveTab(tab.id); setMessage(null); }}
