@@ -2,7 +2,7 @@ import { readActivitySettings, visibleOnHomepage } from '@/lib/activity-state';
 import { NextRequest, NextResponse } from 'next/server';
 import { unstable_cache } from 'next/cache';
 import { getGoogleSheetsClient, extractSheetIdFromUrl } from '@/lib/google-sheets';
-import { activityBindings, readYearConfigs, registryConfigured } from '@/lib/year-registry';
+import { activityBindings, memo, readYearConfigs, registryConfigured } from '@/lib/year-registry';
 
 export const dynamic = 'force-dynamic';
 
@@ -93,12 +93,25 @@ const loadCachedHomepageEvents = unstable_cache(
   { revalidate: 20, tags: ['homepage-events'] },
 );
 
+// 單一活動查詢（各頁面顯示活動名稱用）：每次要讀 4 次 Google API。
+// 30 位小隊長同時開頁就是 120 次讀取，超過每分鐘 60 次配額，連帶讓名單讀取被拒。
+// 改為同一 instance 內 20 秒快取、並行請求共用同一次讀取（與首頁活動列表相同的 20 秒）。
+const SINGLE_EVENT_TTL_MS = 20_000;
+function loadSingleEvent(onlyEventId: string, requestedConfigId?: string) {
+  return memo(
+    `events-list:${onlyEventId}\n${requestedConfigId || ''}`,
+    SINGLE_EVENT_TTL_MS,
+    () => loadEvents(onlyEventId, requestedConfigId),
+    (result) => result.success,
+  );
+}
+
 export async function GET(req: NextRequest) {
   const onlyEventId = req.nextUrl.searchParams.get('onlyEventId') || undefined;
   const requestedConfigId = req.nextUrl.searchParams.get('configId') || undefined;
   const homepage = !onlyEventId || req.nextUrl.searchParams.get('homepage') === '1';
   const result = homepage
     ? await loadCachedHomepageEvents()
-    : await loadEvents(onlyEventId, requestedConfigId);
+    : await loadSingleEvent(onlyEventId!, requestedConfigId);
   return NextResponse.json(result, { status: result.success ? 200 : result.status });
 }
