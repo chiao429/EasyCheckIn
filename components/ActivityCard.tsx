@@ -49,7 +49,7 @@ export function ActivityCard({ event, status, onlyActivity = false, primaryActio
             <div className="craft-function" key={label}>
               <div><h3>{wording(label)}</h3><p className="craft-muted">{wording(description)}</p></div>
               <div className="craft-actions">
-                <Link className="craft-ghost" href={href}>直接進入</Link>
+                <Link className="craft-ghost" href={href} target="_blank" rel="noopener noreferrer">直接進入</Link>
                 <CopyActivityEntry href={copyHref || href} label={wording(label)} activityName={event.name} />
               </div>
             </div>
