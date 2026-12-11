@@ -1,6 +1,7 @@
 'use client';
 
 import { useActivityInfo } from '@/components/useActivityWording';
+import { householdContactCovers } from '@/lib/kids-household';
 
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -21,6 +22,8 @@ interface Attendee {
   已到: string;
   需要聯繫?: string;
   詳細欄位?: DetailField[];
+  戶號?: string;
+  年級?: string;
 }
 
 const LIST_MODES = ['all', 'checked', 'cancelled', 'unchecked', 'contacted', 'toContact'] as const;
@@ -217,11 +220,19 @@ export default function KidsDashboardPage() {
     (a) => a.已到 !== 'TRUE' && a.已到 !== 'CANCELLED' && a.需要聯繫 !== 'TRUE'
   ).length;
 
+  // 待聯繫同戶只需聯絡一次：由年級最高的孩子代表，其他手足收起來。
+  // 用全部名單計算（手足可能在不同小隊），再依目前選的小隊篩選。
+  const householdCovers = householdContactCovers(
+    attendees.filter((a) => a.已到 !== 'TRUE' && a.已到 !== 'CANCELLED' && a.需要聯繫 !== 'TRUE')
+  );
+  const coveredSiblingsOf = new Map<Attendee, Attendee[]>();
+  householdCovers.forEach((rep, kid) => coveredSiblingsOf.set(rep, [...(coveredSiblingsOf.get(rep) ?? []), kid]));
+
   const checkedList = attendeesBySquad.filter((a) => a.已到 === 'TRUE');
   const cancelledList = attendeesBySquad.filter((a) => a.已到 === 'CANCELLED');
   const uncheckedList = attendeesBySquad.filter((a) => a.已到 !== 'TRUE' && a.已到 !== 'CANCELLED');
   const contactedList = uncheckedList.filter((a) => a.需要聯繫 === 'TRUE');
-  const toContactList = uncheckedList.filter((a) => a.需要聯繫 !== 'TRUE');
+  const toContactList = uncheckedList.filter((a) => a.需要聯繫 !== 'TRUE' && !householdCovers.has(a));
 
   const getDetailList = () => {
     switch (listMode) {
@@ -449,7 +460,7 @@ export default function KidsDashboardPage() {
                 {(
                   [
                     { mode: 'contacted', label: '已聯繫', value: contacted, color: 'text-emerald-300', ring: 'ring-emerald-400' },
-                    { mode: 'toContact', label: '待聯繫', value: uncontacted, color: 'text-amber-300', ring: 'ring-amber-400' },
+                    { mode: 'toContact', label: '待聯繫', value: `${toContactList.length}/${uncontacted}`, color: 'text-amber-300', ring: 'ring-amber-400' },
                   ] as const
                 ).map((item) => (
                   <button
@@ -464,7 +475,12 @@ export default function KidsDashboardPage() {
                     className={`flex items-baseline justify-between rounded-md px-2 py-1 -mx-2 text-left transition cursor-pointer hover:bg-stone-50
                       ${showDetails && listMode === item.mode ? `bg-stone-50 ring-2 ${item.ring}` : ''}`}
                   >
-                    <span className="text-stone-700">{item.label}</span>
+                    <span className="text-stone-700">
+                      {item.label}
+                      {item.mode === 'toContact' && (
+                        <span className="ml-1 text-[11px] text-stone-500">（實際需聯絡/總人數）</span>
+                      )}
+                    </span>
                     <span className={`text-lg font-semibold ${item.color}`}>{item.value}</span>
                   </button>
                 ))}
@@ -498,6 +514,9 @@ export default function KidsDashboardPage() {
                 {listMode === 'cancelled' && wording('不會出席兒童名單')}
                 {listMode === 'contacted' && wording('已聯繫（尚未報到）兒童名單')}
                 {listMode === 'toContact' && wording('待聯繫（尚未報到）兒童名單')}
+                {listMode === 'toContact' && (
+                  <span className="ml-2 text-xs font-normal">同戶只列年級最高的一位</span>
+                )}
               </CardTitle>
               <div className="mt-2 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                 {listMode === 'unchecked' && (
@@ -600,6 +619,15 @@ export default function KidsDashboardPage() {
                               <p className="text-[11px] text-stone-600 mt-0.5">
                                 {a.到達時間 || '-'}
                               </p>
+                              {listMode === 'toContact' && coveredSiblingsOf.has(a) && (
+                                <p className="text-[11px] text-amber-700 mt-0.5">
+                                  同戶手足：
+                                  {coveredSiblingsOf
+                                    .get(a)!
+                                    .map((k) => [k.姓名, k.年級].filter(Boolean).join(' '))
+                                    .join('、')}
+                                </p>
+                              )}
                             </div>
                             <div className="flex items-center gap-2">
                               {listMode === 'checked' && (

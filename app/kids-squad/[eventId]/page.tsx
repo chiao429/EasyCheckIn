@@ -24,6 +24,9 @@ interface SquadKid {
   電話: string;
   備註: string;
   詳細欄位: { 標題: string; 值: string }[];
+  戶號?: string;
+  /** 同戶由年級較高的手足代表聯繫時，代表人的名字 */
+  由手足聯繫?: string;
 }
 
 interface ScheduleItem {
@@ -259,12 +262,15 @@ export default function KidsSquadPage() {
     const arrived = kids.filter((k) => k.已到 === 'TRUE').length;
     const absent = kids.filter((k) => k.已到 === 'CANCELLED').length;
     const pendingList = kids.filter((k) => k.已到 !== 'TRUE' && k.已到 !== 'CANCELLED');
+    const toContactList = pendingList.filter((k) => !k.已聯繫);
     return {
       total: kids.length,
       arrived,
       absent,
       pending: pendingList.length,
-      toContact: pendingList.filter((k) => !k.已聯繫).length,
+      toContact: toContactList.length,
+      // 同戶只需聯絡一次（由年級最高的手足代表）
+      toContactHouseholds: toContactList.filter((k) => !k.由手足聯繫).length,
     };
   }, [kids]);
 
@@ -452,7 +458,7 @@ export default function KidsSquadPage() {
           </div>
           {counts.pending > 0 && (
             <p className="text-xs text-slate-600">
-              {wording("\n              未報到中：待聯繫 ")}{counts.toContact} 位、已聯繫 {counts.pending - counts.toContact} 位
+              {wording('未報到中：待聯繫 ')}{counts.toContactHouseholds}/{counts.toContact} 位（實際需聯絡人數/總人數）、已聯繫 {counts.pending - counts.toContact} 位
             </p>
           )}
 
@@ -551,7 +557,7 @@ export default function KidsSquadPage() {
                     )}
                     {!arrived && !absent && (
                       <span className={`text-xs ${k.已聯繫 ? 'text-green-700' : 'text-rose-700'}`}>
-                        {k.已聯繫 ? '✓ 已聯繫' : '待聯繫'}
+                        {k.已聯繫 ? '✓ 已聯繫' : k.由手足聯繫 ? `同戶由 ${k.由手足聯繫} 聯繫` : '待聯繫'}
                       </span>
                     )}
                   </p>
@@ -618,13 +624,18 @@ export default function KidsSquadPage() {
                       </Button>
                     </div>
                   ) : (
-                    <Button
-                      className="h-12 w-full bg-blue-600 text-lg font-semibold text-white hover:bg-blue-700"
-                      disabled={busy}
-                      onClick={() => runAction(k, 'contact')}
-                    >
-                      {busy ? '處理中…' : '標記為已聯繫'}
-                    </Button>
+                    <>
+                      {k.由手足聯繫 && (
+                        <p className="text-sm text-slate-600">同戶只需聯絡一次，由 {k.由手足聯繫} 代表聯繫；標記任一位已聯繫，同戶手足會一起標記。</p>
+                      )}
+                      <Button
+                        className="h-12 w-full bg-blue-600 text-lg font-semibold text-white hover:bg-blue-700"
+                        disabled={busy}
+                        onClick={() => runAction(k, 'contact')}
+                      >
+                        {busy ? '處理中…' : '標記為已聯繫'}
+                      </Button>
+                    </>
                   )}
                 </div>
               )}

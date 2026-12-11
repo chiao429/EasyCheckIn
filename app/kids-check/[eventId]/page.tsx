@@ -1,6 +1,7 @@
 'use client';
 
 import { useActivityInfo } from '@/components/useActivityWording';
+import { householdContactCovers } from '@/lib/kids-household';
 
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
@@ -17,6 +18,8 @@ interface Attendee {
   已到: string;
   需要聯繫?: string; // U 欄：已聯繫狀態，TRUE = 已聯繫
   詳細欄位?: Array<{ 標題: string; 值: string }>; // 詳細欄位，包含家長行動電話等
+  戶號?: string;
+  年級?: string;
 }
 
 export default function KidsCheckPage() {
@@ -43,6 +46,7 @@ export default function KidsCheckPage() {
     cancelled: 0,
     contacted: 0,
     uncontacted: 0,
+    uncontactedHouseholds: 0,
   });
   const [pageSize, setPageSize] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
@@ -162,9 +166,12 @@ export default function KidsCheckPage() {
     const contacted = data.filter(
       (a) => a.已到 !== 'TRUE' && a.已到 !== 'CANCELLED' && a.需要聯繫 === 'TRUE'
     ).length;
-    const uncontacted = data.filter(
+    const uncontactedList = data.filter(
       (a) => a.已到 !== 'TRUE' && a.已到 !== 'CANCELLED' && a.需要聯繫 !== 'TRUE'
-    ).length;
+    );
+    const uncontacted = uncontactedList.length;
+    // 同戶只需聯絡一次（由年級最高的孩子代表）
+    const uncontactedHouseholds = uncontacted - householdContactCovers(uncontactedList).size;
     const expected = checked + (total - checked - cancelled);
     setStats({
       total,
@@ -174,6 +181,7 @@ export default function KidsCheckPage() {
       cancelled,
       contacted,
       uncontacted,
+      uncontactedHouseholds,
     });
   };
 
@@ -500,9 +508,9 @@ export default function KidsCheckPage() {
                   </span>
                 </div>
                 <div className="flex items-baseline justify-between">
-                  <span className="text-slate-600">待聯繫</span>
+                  <span className="text-slate-600" title="實際需聯絡人數/總人數：同戶只算年級最高的一位">待聯繫（需聯絡/總數）</span>
                   <span className="text-lg font-semibold text-amber-600">
-                    {stats.uncontacted}
+                    {stats.uncontactedHouseholds}/{stats.uncontacted}
                   </span>
                 </div>
               </div>
