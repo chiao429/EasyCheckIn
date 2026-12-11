@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { assignKidsHouseholds, householdContactCovers } from './kids-household';
 import { google, type sheets_v4 } from 'googleapis';
 
 // 共用：從 Google Sheet 連結或 ID 中抽出 Sheet ID
@@ -74,6 +75,10 @@ export interface Attendee {
   聯絡組?: string;
   需要聯繫?: string;
   詳細欄位?: DetailField[];
+  /** 兒童版：同一戶的孩子有相同戶號（見 lib/kids-household.ts） */
+  戶號?: string;
+  /** 兒童版：年級欄原文 */
+  年級?: string;
 }
 
 export interface DetailField {
@@ -483,9 +488,11 @@ export async function getAllKidsAttendees(sheetId: string): Promise<Attendee[]> 
     const rows = response.data.values || [];
     const headerRow = rows[0] || [];
     const dataRows = rows.slice(1);
+    const households = assignKidsHouseholds(headerRow, dataRows);
+    const gradeCol = headerRow.findIndex((h) => String(h ?? '').trim() === '年級');
 
     return dataRows
-      .map((row) => {
+      .map((row, i) => {
         const 已到 = (row[0] || '').toString();
         const 到達時間 = (row[1] || '').toString();
         const 序號 = (row[4] || '').toString(); // E 欄
@@ -505,6 +512,8 @@ export async function getAllKidsAttendees(sheetId: string): Promise<Attendee[]> 
           已到: 已到 || 'FALSE',
           需要聯繫,
           詳細欄位,
+          戶號: households[i],
+          年級: gradeCol === -1 ? '' : String(row[gradeCol] ?? ''),
         };
       })
       .filter((attendee) => {
@@ -1220,6 +1229,9 @@ export interface SquadKid {
   電話: string;
   備註: string;
   詳細欄位: DetailField[];
+  戶號: string;
+  /** 待聯繫時，同戶由這位年級較高的手足代表聯繫（例如「王小明（小三，B 隊）」）；本人是代表或不需聯繫時為空 */
+  由手足聯繫?: string;
 }
 
 /**
@@ -1238,7 +1250,9 @@ export async function getKidsBySquad(sheetId: string): Promise<{ squadTitle: str
   const noteCol = col('備註');
   const parentCol = find((h) => h.includes('家長') && !h.includes('電話'));
 
+  const households = assignKidsHouseholds(headerRow, rows);
   const bySquad = new Map<string, SquadKid[]>();
+  const allKids: { kid: SquadKid; squad: string }[] = [];
   let lastParent = '';
   rows.forEach((row, i) => {
     const name = (row[5] || '').toString().trim();
@@ -1251,7 +1265,6 @@ export async function getKidsBySquad(sheetId: string): Promise<{ squadTitle: str
     const parent = parentRaw || lastParent;
     lastParent = parent;
     const squad = (row[squadCol] || '').toString().trim().toUpperCase();
-    if (!squad) return;
     const digits = phones[i] || '';
     const kid: SquadKid = {
       rowIndex: i + 2,
@@ -1266,8 +1279,20 @@ export async function getKidsBySquad(sheetId: string): Promise<{ squadTitle: str
       電話: digits.length === 9 && digits.startsWith('9') ? `0${digits}` : digits,
       備註: noteCol === -1 ? '' : (row[noteCol] || '').toString(),
       詳細欄位: detailsOf(row),
+      戶號: households[i],
     };
+    allKids.push({ kid, squad });
+    if (!squad) return;
     bySquad.set(squad, [...(bySquad.get(squad) ?? []), kid]);
+  });
+
+  // 待聯繫的孩子同戶只聯絡一次：由年級最高的手足代表（手足可能在別的小隊，所以用整份名單算）
+  const pool = allKids
+    .filter(({ kid }) => kid.已到 !== 'TRUE' && kid.已到 !== 'CANCELLED' && !kid.已聯繫)
+    .map(({ kid, squad }) => ({ kid, squad, 戶號: kid.戶號, 年級: kid.年級 }));
+  householdContactCovers(pool).forEach((rep, covered) => {
+    const extra = [rep.kid.年級, rep.squad && rep.squad !== covered.squad ? `${rep.squad} 隊` : ''].filter(Boolean).join('，');
+    covered.kid.由手足聯繫 = extra ? `${rep.kid.姓名}（${extra}）` : rep.kid.姓名;
   });
   return { squadTitle: headerRow[squadCol] || '所屬小隊', bySquad };
 }

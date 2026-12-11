@@ -1,6 +1,7 @@
 'use client';
 
 import { useActivityInfo } from '@/components/useActivityWording';
+import { householdContactCovers } from '@/lib/kids-household';
 
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -22,6 +23,8 @@ interface Attendee {
   已到: string;
   需要聯繫?: string;
   詳細欄位?: Array<{ 標題: string; 值: string }>;
+  戶號?: string;
+  年級?: string;
 }
 
 export default function KidsAdminPage() {
@@ -51,6 +54,7 @@ export default function KidsAdminPage() {
     unchecked: 0,
     contacted: 0,
     uncontacted: 0,
+    uncontactedHouseholds: 0,
   });
   const [pageSize, setPageSize] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
@@ -165,9 +169,12 @@ export default function KidsAdminPage() {
     const contacted = data.filter(
       (a) => a.已到 !== 'TRUE' && a.已到 !== 'CANCELLED' && a.需要聯繫 === 'TRUE'
     ).length;
-    const uncontacted = data.filter(
+    const uncontactedList = data.filter(
       (a) => a.已到 !== 'TRUE' && a.已到 !== 'CANCELLED' && a.需要聯繫 !== 'TRUE'
-    ).length;
+    );
+    const uncontacted = uncontactedList.length;
+    // 同戶只需聯絡一次（由年級最高的孩子代表）
+    const uncontactedHouseholds = uncontacted - householdContactCovers(uncontactedList).size;
     setStats({
       total,
       checked,
@@ -175,6 +182,7 @@ export default function KidsAdminPage() {
       unchecked: total - checked - cancelled,
       contacted,
       uncontacted,
+      uncontactedHouseholds,
     });
   };
 
@@ -635,8 +643,8 @@ export default function KidsAdminPage() {
                   <span className="text-lg font-semibold text-emerald-600">{stats.contacted}</span>
                 </div>
                 <div className="flex items-baseline justify-between">
-                  <span className="text-slate-600">待聯繫</span>
-                  <span className="text-lg font-semibold text-amber-600">{stats.uncontacted}</span>
+                  <span className="text-slate-600" title="實際需聯絡人數/總人數：同戶只算年級最高的一位">待聯繫（需聯絡/總數）</span>
+                  <span className="text-lg font-semibold text-amber-600">{stats.uncontactedHouseholds}/{stats.uncontacted}</span>
                 </div>
               </div>
             </CardContent>
