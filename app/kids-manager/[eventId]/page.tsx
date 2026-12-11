@@ -731,6 +731,13 @@ export default function KidsManagerPage() {
 
                   {selected && (
                     <div className={`p-3 sm:p-4 rounded-md border-2 bg-white space-y-3 ${tabBorder}`}>
+                      {/* 已報到：在卡片最上方明顯提示，避免重複處理 */}
+                      {selected.已到 === 'TRUE' && (
+                        <div role="status" className="flex items-center gap-2 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-base font-semibold text-emerald-800">
+                          <UserCheck className="w-5 h-5 shrink-0" />
+                          {wording('已經報到')}
+                        </div>
+                      )}
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <p className="text-xs text-slate-500">序號 {selected.序號}</p>
