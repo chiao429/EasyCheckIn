@@ -382,6 +382,11 @@ export interface AttendeeWithDetails extends Attendee {
   詳細欄位?: DetailField[];
 }
 
+function matchesSerialWithoutLeadingZeros(serial: string, query: string) {
+  return /^0+\d+$/.test(serial) && /^[1-9]\d?$/.test(query)
+    && serial.replace(/^0+/, '') === query;
+}
+
 export async function searchAttendee(
   sheetId: string,
   query: string
@@ -432,10 +437,10 @@ export async function searchAttendee(
     return exactBySerial;
   }
 
-  // 2. 若沒有完全相符的序號，搜尋部分序號或姓名
-  return all.filter((attendee) =>
-    attendee.序號.toLowerCase().includes(lowerQuery) || attendee.姓名.toLowerCase().includes(lowerQuery)
-  );
+  const unpaddedMatches = all.filter((attendee) => matchesSerialWithoutLeadingZeros(attendee.序號, lowerQuery));
+  if (unpaddedMatches.length > 0) return unpaddedMatches;
+
+  return all.filter((attendee) => attendee.姓名.toLowerCase().includes(lowerQuery));
 }
 
 // 兒童版：以不同欄位配置讀取出席名單
@@ -548,7 +553,8 @@ export async function searchKidsAttendee(
   const trimmed = query.trim();
   const lowerQuery = trimmed.toLowerCase();
 
-  const partialMatches: KidsAttendeeDetails[] = [];
+  const unpaddedMatches: KidsAttendeeDetails[] = [];
+  const nameMatches: KidsAttendeeDetails[] = [];
   const extraHeaders = headerRow.slice(3, 11); // D~K
 
   for (let i = 0; i < dataRows.length; i++) {
@@ -584,14 +590,14 @@ export async function searchKidsAttendee(
       ];
     }
 
-    // 2. 記錄部分序號或姓名相符的結果
-    if (serialLower.includes(lowerQuery) || nameLower.includes(lowerQuery)) {
+    const unpaddedMatch = matchesSerialWithoutLeadingZeros(serial, lowerQuery);
+    if (unpaddedMatch || nameLower.includes(lowerQuery)) {
       const extraValues = row.slice(3, 11).map((v) => (v ?? '').toString());
       const 詳細欄位: KidsDetailField[] = extraHeaders.map((h, idx) => ({
         標題: (h || '').toString(),
         值: extraValues[idx] || '',
       }));
-      partialMatches.push({
+      (unpaddedMatch ? unpaddedMatches : nameMatches).push({
         序號: serial,
         姓名: name,
         到達時間: time,
@@ -602,8 +608,7 @@ export async function searchKidsAttendee(
     }
   }
 
-  // 若沒有序號精準符合，就回傳部分序號或姓名相符的結果
-  return partialMatches;
+  return unpaddedMatches.length > 0 ? unpaddedMatches : nameMatches;
 }
 
 // 兒童版簽到：依照兒童名單欄位配置更新 A:已到, B:到達時間
