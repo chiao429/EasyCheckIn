@@ -615,9 +615,11 @@ export default function KidsManagerPage() {
   return (
     <div className="min-h-screen craft-field p-3 sm:p-4 md:p-8 flex flex-col">
       <div className="w-full max-w-2xl mx-auto space-y-6 flex-1 min-w-0">
+        {/* 活動名稱：與小隊長頁相同，放在卡片上方獨立一行 */}
+        {activityName && <p className="-mb-3 px-1 text-sm font-semibold text-slate-700">{activityName}</p>}
         <Card className="shadow-md">
           <CardHeader className="px-4 sm:px-6">
-            <CardTitle className="text-xl sm:text-2xl">兒童 Manager（現場工作人員工具）{activityName && <span className="ml-2">{activityName}</span>}</CardTitle>
+            <CardTitle className="text-xl sm:text-2xl">兒童 Manager（現場工作人員工具）</CardTitle>
             <CardDescription>
               {wording("\n              給現場工作人員使用的兒童報到介面，用來協助快速查詢與報到。\n              ")}<br />
               <span className="text-amber-600 font-medium">第一次查詢會比較久，請稍等。</span>
