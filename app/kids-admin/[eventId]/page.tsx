@@ -707,40 +707,17 @@ export default function KidsAdminPage() {
                       <table className="w-full">
                         <thead>
                           <tr className="border-b">
+                            <th className="text-left p-3 font-semibold w-40">操作</th>
                             <th className="text-left p-3 font-semibold">報名序號</th>
                             <th className="text-left p-3 font-semibold">兒童姓名</th>
                             <th className="text-left p-3 font-semibold">到達時間</th>
                             <th className="text-left p-3 font-semibold">狀態</th>
                             {detailHeaders.map((header) => <th key={header} className="text-left p-3 font-semibold whitespace-nowrap">{header}</th>)}
-                            <th className="text-left p-3 font-semibold w-40">操作</th>
                           </tr>
                         </thead>
                         <tbody>
                           {pageItems.map((attendee, index) => (
                             <tr key={index} className="border-b hover:bg-slate-50">
-                              <td className="p-3">{attendee.序號}</td>
-                              <td className="p-3">{attendee.姓名}</td>
-                              <td className="p-3">{attendee.到達時間 || '-'}</td>
-                              <td className="p-3">
-                                {attendee.已到 === 'TRUE' ? (
-                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                                    <UserCheck className="w-3 h-3 mr-1" />
-                                    {wording("\n                                    已簽到\n                                  ")}</span>
-                                ) : attendee.已到 === 'CANCELLED' ? (
-                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
-                                    <UserX className="w-3 h-3 mr-1" />
-                                    {wording("\n                                    不會出席\n                                  ")}</span>
-                                ) : attendee.需要聯繫 === 'TRUE' ? (
-                                  <span className="inline-flex items-center rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-medium text-blue-800">
-                                    {wording('已聯繫（未簽到）')}
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                                    <UserX className="w-3 h-3 mr-1" />
-                                    {wording("\n                                    未簽到\n                                  ")}</span>
-                                )}
-                              </td>
-                              {detailHeaders.map((header) => <td key={header} className="p-3 whitespace-nowrap">{detailsBySerial.get(attendee.序號)?.find((field) => field.標題 === header)?.值 || '-'}</td>)}
                               <td className="p-3">
                                 <div className="flex flex-wrap gap-2 text-xs">
                                   {attendee.已到 !== 'TRUE' && attendee.已到 !== 'CANCELLED' && (
@@ -790,6 +767,29 @@ export default function KidsAdminPage() {
                                   )}
                                 </div>
                               </td>
+                              <td className="p-3">{attendee.序號}</td>
+                              <td className="p-3">{attendee.姓名}</td>
+                              <td className="p-3">{attendee.到達時間 || '-'}</td>
+                              <td className="p-3">
+                                {attendee.已到 === 'TRUE' ? (
+                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                    <UserCheck className="w-3 h-3 mr-1" />
+                                    {wording("\n                                    已簽到\n                                  ")}</span>
+                                ) : attendee.已到 === 'CANCELLED' ? (
+                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
+                                    <UserX className="w-3 h-3 mr-1" />
+                                    {wording("\n                                    不會出席\n                                  ")}</span>
+                                ) : attendee.需要聯繫 === 'TRUE' ? (
+                                  <span className="inline-flex items-center rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-medium text-blue-800">
+                                    {wording('已聯繫（未簽到）')}
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
+                                    <UserX className="w-3 h-3 mr-1" />
+                                    {wording("\n                                    未簽到\n                                  ")}</span>
+                                )}
+                              </td>
+                              {detailHeaders.map((header) => <td key={header} className="p-3 whitespace-nowrap">{detailsBySerial.get(attendee.序號)?.find((field) => field.標題 === header)?.值 || '-'}</td>)}
                             </tr>
                           ))}
                         </tbody>

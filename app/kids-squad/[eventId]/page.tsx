@@ -473,7 +473,9 @@ export default function KidsSquadPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="col-span-2 sm:col-span-1"
+                      className={`col-span-2 sm:col-span-1 ${k.已聯繫
+                        ? 'border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100'
+                        : 'border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100'}`}
                       disabled={busy}
                       onClick={() => runAction(k, 'contact')}
                     >
