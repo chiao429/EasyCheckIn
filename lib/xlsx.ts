@@ -95,6 +95,14 @@ function decodeXml(value: string) {
     .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&apos;', "'").replaceAll('&amp;', '&');
 }
 
+function cellPosition(reference: string) {
+  const match = reference.match(/^([A-Z]+)(\d+)$/);
+  if (!match) return null;
+  let column = 0;
+  for (const letter of match[1]) column = column * 26 + letter.charCodeAt(0) - 64;
+  return { column, row: Number(match[2]) };
+}
+
 export function parseXlsx(buffer: Buffer): string[][] {
   const files = zipEntries(buffer);
   const sheet = files.get('xl/worksheets/sheet1.xml');
@@ -102,21 +110,32 @@ export function parseXlsx(buffer: Buffer): string[][] {
   const sharedStrings = (files.get('xl/sharedStrings.xml')?.toString('utf8').match(/<si\b[\s\S]*?<\/si>/g) || []).map((item) =>
     [...item.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((match) => decodeXml(match[1])).join(''));
   const xml = sheet.toString('utf8');
+  const mergedRanges = [...xml.matchAll(/<mergeCell\b[^>]*\bref="([A-Z]+\d+):([A-Z]+\d+)"[^>]*\/?\s*>/g)]
+    .flatMap((match) => {
+      const start = cellPosition(match[1]);
+      const end = cellPosition(match[2]);
+      return start && end ? [{ start, end }] : [];
+    });
   const result: string[][] = [];
   for (const rowMatch of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
     const row: string[] = [];
     for (const cellMatch of rowMatch[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const ref = cellMatch[1].match(/\br="([A-Z]+)\d+"/)?.[1];
-      if (!ref) continue;
-      let column = 0;
-      for (const letter of ref) column = column * 26 + letter.charCodeAt(0) - 64;
-      const index = column - 1;
+      const ref = cellMatch[1].match(/\br="([A-Z]+\d+)"/)?.[1];
+      const position = ref ? cellPosition(ref) : null;
+      if (!position) continue;
+      // 部分 XLSX 仍在合併範圍的延伸格保存重複值；只採用左上角主格。
+      const mergedContinuation = mergedRanges.some(({ start, end }) =>
+        position.row >= start.row && position.row <= end.row
+        && position.column >= start.column && position.column <= end.column
+        && (position.row !== start.row || position.column !== start.column));
+      const index = position.column - 1;
+      while (row.length <= index) row.push('');
+      if (mergedContinuation) continue;
       const type = cellMatch[1].match(/\bt="([^"]+)"/)?.[1];
       const content = cellMatch[2] || '';
       const value = type === 'inlineStr'
         ? [...content.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((match) => decodeXml(match[1])).join('')
         : content.match(/<v>([\s\S]*?)<\/v>/)?.[1] || '';
-      while (row.length <= index) row.push('');
       row[index] = type === 's' ? sharedStrings[Number(value)] || '' : decodeXml(value);
     }
     result.push(row);
