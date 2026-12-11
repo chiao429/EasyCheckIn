@@ -33,6 +33,7 @@ interface ScheduleItem {
 }
 
 type Filter = 'all' | 'pending' | 'arrived' | 'absent';
+const FILTERS: Filter[] = ['all', 'pending', 'arrived', 'absent'];
 
 const REFRESH_MS = 30_000;
 
@@ -49,6 +50,7 @@ export default function KidsSquadPage() {
   const configId = searchParams.get('configId') || undefined;
   const sheetId = searchParams.get('sheet') || eventId;
   const settingsKey = `easycheck_kids_squad:${eventId}`;
+  const filterKey = `easycheck_kids_squad_filter:${eventId}`;
 
   const [ready, setReady] = useState(false);
   const [squad, setSquad] = useState('');
@@ -61,7 +63,16 @@ export default function KidsSquadPage() {
 
   const [kids, setKids] = useState<SquadKid[]>([]);
   const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilterState] = useState<Filter>('all');
+  // 記住上次選的篩選，下次打開或重新整理時沿用
+  const setFilter = (next: Filter) => {
+    setFilterState(next);
+    try {
+      window.localStorage.setItem(filterKey, next);
+    } catch {
+      // 略過
+    }
+  };
   // 報到／聯繫分成頁籤，避免同一張卡片上誤按
   const [activeTab, setActiveTab] = useState<'checkin' | 'contact'>('checkin');
   const [loading, setLoading] = useState(false);
@@ -80,11 +91,13 @@ export default function KidsSquadPage() {
       if (saved?.squad) setSquad(saved.squad);
       if (saved?.leader) setLeader(saved.leader);
       setDraftLeader(saved?.leader || '');
+      const savedFilter = window.localStorage.getItem(filterKey);
+      if (savedFilter && FILTERS.includes(savedFilter as Filter)) setFilterState(savedFilter as Filter);
     } catch {
       // 無痕模式等情況讀不到就略過
     }
     setReady(true);
-  }, [settingsKey]);
+  }, [settingsKey, filterKey]);
 
   const fetchRoster = useCallback(
     async (targetSquad: string) => {
@@ -145,7 +158,6 @@ export default function KidsSquadPage() {
     }
     setSquad(next.squad);
     setLeader(next.leader);
-    setFilter('all');
   };
 
   const changeSquad = () => {
