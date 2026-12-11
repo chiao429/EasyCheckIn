@@ -49,6 +49,7 @@ export default function KidsManagerPage() {
 
   const [now, setNow] = useState<Date>(() => new Date());
 
+  const [activeTab, setActiveTab] = useState<'contact' | 'checkin'>('checkin');
   const [keyword, setKeyword] = useState('');
   const [staffName, setStaffName] = useState('');
   const [results, setResults] = useState<Attendee[]>([]);
@@ -589,8 +590,29 @@ export default function KidsManagerPage() {
               {wording("\n              給現場工作人員使用的兒童報到介面，用來協助快速查詢與報到。\n              ")}<br />
               <span className="text-amber-600 font-medium">第一次查詢會比較久，請稍等。</span>
             </CardDescription>
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1" role="tablist" aria-label="兒童操作">
+              {(['contact', 'checkin'] as const).map(tab => (
+                <Button key={tab} id={`kids-manager-tab-${tab}`}
+                  type="button" role="tab" aria-selected={activeTab === tab}
+                  aria-controls="kids-manager-tab-panel" tabIndex={activeTab === tab ? 0 : -1}
+                  variant={activeTab === tab ? 'default' : 'ghost'}
+                  disabled={actionLoading}
+                  onClick={() => { setActiveTab(tab); setMessage(null); }}
+                  onKeyDown={event => {
+                    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                    event.preventDefault();
+                    const next = event.key === 'Home' ? 'contact' : event.key === 'End' ? 'checkin'
+                      : tab === 'contact' ? 'checkin' : 'contact';
+                    setActiveTab(next);
+                    setMessage(null);
+                    document.getElementById(`kids-manager-tab-${next}`)?.focus();
+                  }}>
+                  {tab === 'contact' ? '聯繫' : wording('報到')}
+                </Button>
+              ))}
+            </div>
           </CardHeader>
-          <CardContent className="space-y-4 px-4 sm:px-6">
+          <CardContent id="kids-manager-tab-panel" role="tabpanel" aria-labelledby={`kids-manager-tab-${activeTab}`} className="space-y-4 px-4 sm:px-6">
             <div className="space-y-2">
               <label className="text-sm font-medium">工作人員名稱</label>
               <Input
@@ -703,7 +725,7 @@ export default function KidsManagerPage() {
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 pt-2 border-t mt-2 sm:flex sm:flex-wrap">
-                      {selected.已到 !== 'TRUE' && selected.已到 !== 'CANCELLED' && (
+                      {activeTab === 'checkin' && selected.已到 !== 'TRUE' && selected.已到 !== 'CANCELLED' && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -714,7 +736,7 @@ export default function KidsManagerPage() {
                           {wording("\n                          標記為不會出席\n                        ")}</Button>
                       )}
 
-                      {selected.已到 !== 'TRUE' && selected.已到 !== 'CANCELLED' && (
+                      {activeTab === 'checkin' && selected.已到 !== 'TRUE' && selected.已到 !== 'CANCELLED' && (
                         <Button
                           variant="default"
                           size="sm"
@@ -725,7 +747,7 @@ export default function KidsManagerPage() {
                           {wording("\n                          報到（兒童）\n                        ")}</Button>
                       )}
 
-                      {selected.已到 !== 'TRUE' && selected.已到 !== 'CANCELLED' && (
+                      {activeTab === 'contact' && selected.已到 !== 'TRUE' && selected.已到 !== 'CANCELLED' && (
                         <Button variant="outline" size="sm"
                           className="border-green-300 text-green-700 hover:bg-green-50"
                           onClick={handleMarkContacted}
@@ -734,7 +756,7 @@ export default function KidsManagerPage() {
                         </Button>
                       )}
 
-                      {selected.已到 === 'TRUE' && (
+                      {activeTab === 'checkin' && selected.已到 === 'TRUE' && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -745,7 +767,7 @@ export default function KidsManagerPage() {
                           {wording("\n                          取消報到（允許重報）\n                        ")}</Button>
                       )}
 
-                      {selected.已到 === 'CANCELLED' && (
+                      {activeTab === 'checkin' && selected.已到 === 'CANCELLED' && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -876,7 +898,7 @@ export default function KidsManagerPage() {
                   <p className="text-xs text-slate-700 whitespace-pre-line mt-2">{wording(message)}</p>
                 )}
 
-                {history.length > 0 && (
+                {activeTab === 'checkin' && history.length > 0 && (
                   <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50 p-3">
                     <p className="text-xs font-medium text-emerald-800">{wording("最近報到紀錄（最多 ")}{HISTORY_LIMIT} 筆）</p>
                     <ol className="mt-1 divide-y divide-emerald-100">
