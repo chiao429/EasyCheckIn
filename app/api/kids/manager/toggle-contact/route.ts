@@ -5,13 +5,14 @@ import { resolveRequestedActivity } from '@/lib/year-registry';
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { sheetId: requestedSheetId, identifier, eventId, operator, attendeeName, configId } = body as {
+    const { sheetId: requestedSheetId, identifier, eventId, operator, attendeeName, configId, markContacted } = body as {
       sheetId?: string;
       identifier?: string;
       eventId?: string;
       operator?: string;
       attendeeName?: string;
       configId?: string;
+      markContacted?: boolean;
     };
     const { sheetId, logSheetId } = await resolveRequestedActivity(eventId || null, requestedSheetId || null, configId);
 
@@ -93,7 +94,7 @@ export async function POST(request: NextRequest) {
     const actualRowIndex = rowIndex + 2;
     
     // 切換狀態：如果目前是空的或 FALSE，設為 TRUE（已聯繫）；如果是 TRUE，設為空（未聯繫）
-    const newContactStatus = currentContactStatus === 'TRUE' ? '' : 'TRUE';
+    const newContactStatus = markContacted !== true && currentContactStatus === 'TRUE' ? '' : 'TRUE';
 
     // 收集所有需要更新的儲存格
     const updateRanges: { range: string; values: any[][] }[] = [];

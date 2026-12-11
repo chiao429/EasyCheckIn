@@ -26,6 +26,7 @@ interface Attendee {
   姓名: string;
   到達時間: string;
   已到: string;
+  需要聯繫?: string;
   詳細欄位?: KidsDetailField[];
   rowIndex?: number;
 }
@@ -456,6 +457,37 @@ export default function KidsManagerPage() {
     }
   };
 
+  const handleMarkContacted = async () => {
+    if (!selected || !effectiveSheetId || actionLoading) return;
+    const identifier = selected.序號 || selected.姓名;
+    setActionLoading(true);
+    setMessage(null);
+
+    try {
+      const response = await fetch('/api/kids/manager/toggle-contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          configId,
+          sheetId: effectiveSheetId,
+          eventId,
+          identifier,
+          attendeeName: selected.姓名,
+          operator: staffName,
+          markContacted: true,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || '標記為已聯繫失敗');
+      await refreshSelected(identifier);
+      setMessage('✅ 已標記為已聯繫');
+    } catch (error) {
+      setMessage(`❌ ${error instanceof Error ? error.message : '標記為已聯繫失敗'}`);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleSearch = () => searchFor(keyword);
 
   const searchFor = async (keyword: string) => {
@@ -681,6 +713,15 @@ export default function KidsManagerPage() {
                           disabled={actionLoading}
                         >
                           {wording("\n                          報到（兒童）\n                        ")}</Button>
+                      )}
+
+                      {selected.已到 !== 'TRUE' && selected.已到 !== 'CANCELLED' && (
+                        <Button variant="outline" size="sm"
+                          className="border-green-300 text-green-700 hover:bg-green-50"
+                          onClick={handleMarkContacted}
+                          disabled={actionLoading || selected.需要聯繫 === 'TRUE'}>
+                          {selected.需要聯繫 === 'TRUE' ? '已聯繫' : '標記為已聯繫'}
+                        </Button>
                       )}
 
                       {selected.已到 === 'TRUE' && (

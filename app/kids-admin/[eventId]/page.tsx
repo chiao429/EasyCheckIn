@@ -63,6 +63,7 @@ export default function KidsAdminPage() {
   const [randomWriteRunning, setRandomWriteRunning] = useState(false);
   const [randomWriteMessage, setRandomWriteMessage] = useState<string | null>(null);
   const [rowActionLoading, setRowActionLoading] = useState<string | null>(null);
+  const [contactError, setContactError] = useState<string | null>(null);
   const [activitySheetUrl, setActivitySheetUrl] = useState<string | null>(null);
   const [logSheetUrl, setLogSheetUrl] = useState<string | null>(null);
 
@@ -244,6 +245,36 @@ export default function KidsAdminPage() {
           ? 'unchecked'
           : 'all';
       fetchAttendees(backendFilter);
+    }
+  };
+
+  const handleRowMarkContacted = async (attendee: Attendee) => {
+    const identifier = attendee.序號 || attendee.姓名;
+    if (!identifier || rowActionLoading) return;
+    setRowActionLoading(identifier + '-contact');
+    setContactError(null);
+    try {
+      const response = await fetch('/api/kids/manager/toggle-contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          configId,
+          sheetId: effectiveSheetId,
+          identifier,
+          eventId,
+          attendeeName: attendee.姓名,
+          operator: 'KidsAdmin後台',
+          markContacted: true,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || '標記為已聯繫失敗');
+      await fetchAttendees('all');
+      if (activeTab === 'search') await handleSearch();
+    } catch (error) {
+      setContactError(error instanceof Error ? error.message : '標記為已聯繫失敗');
+    } finally {
+      setRowActionLoading(null);
     }
   };
 
@@ -672,6 +703,7 @@ export default function KidsAdminPage() {
 
                   return (
                     <>
+                      {contactError && <p role="alert" className="mb-2 text-sm text-red-700">{contactError}</p>}
                       <table className="w-full">
                         <thead>
                           <tr className="border-b">
@@ -719,6 +751,14 @@ export default function KidsAdminPage() {
                                       }
                                     >
                                       {wording("\n                                      標記為不會出席\n                                    ")}</Button>
+                                  )}
+                                  {attendee.已到 !== 'TRUE' && attendee.已到 !== 'CANCELLED' && (
+                                    <Button variant="outline" size="sm"
+                                      className="h-7 px-2 text-xs border-green-300 text-green-700 hover:bg-green-50"
+                                      onClick={() => handleRowMarkContacted(attendee)}
+                                      disabled={Boolean(rowActionLoading) || attendee.需要聯繫 === 'TRUE'}>
+                                      {attendee.需要聯繫 === 'TRUE' ? '已聯繫' : '標記為已聯繫'}
+                                    </Button>
                                   )}
                                   {attendee.已到 === 'TRUE' && (
                                     <Button

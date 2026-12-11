@@ -524,7 +524,7 @@ export async function searchKidsAttendee(
 
   // 兒童名單實際欄位：
   // A: 已到, B: 到達時間, C: ?(保留), D: 所屬小隊, E: 報名序號, F: 兒童姓名, G~K: 其他欄位
-  // 這裡一次讀取 A1:K，第一列作為標題，第二列以後是資料
+  // 這裡一次讀取 A1:U，第一列作為標題，第二列以後是資料
 
   const now = Date.now();
   let headerRow: any[] = [];
@@ -537,7 +537,7 @@ export async function searchKidsAttendee(
   } else {
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: sheetId,
-      range: 'A1:K',
+      range: 'A1:U',
     });
 
     const rows = response.data.values || [];
@@ -587,6 +587,7 @@ export async function searchKidsAttendee(
           已到: status || 'FALSE',
           詳細欄位,
           rowIndex: sheetRowIndex,
+          需要聯繫: String(row[20] ?? ''),
         },
       ];
     }
@@ -605,6 +606,7 @@ export async function searchKidsAttendee(
         已到: status || 'FALSE',
         詳細欄位,
         rowIndex: sheetRowIndex,
+        需要聯繫: String(row[20] ?? ''),
       });
     }
   }
