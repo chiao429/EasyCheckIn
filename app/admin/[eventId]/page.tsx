@@ -886,6 +886,8 @@ export default function AdminPage() {
               <AdminSearchBox
                 value={searchQuery}
                 onChange={(v) => { setSearchQuery(v); setCurrentPage(1); }}
+                onClear={() => { setSearchQuery(''); setActiveTab('all'); setCurrentPage(1); }}
+                canClear={searchQuery.trim().length > 0 || activeTab !== 'all'}
                 placeholder="搜尋序號、姓名、電話或其他欄位…"
               />
             </div>

@@ -654,6 +654,8 @@ export default function KidsAdminPage() {
             <AdminSearchBox
               value={searchQuery}
               onChange={(v) => { setSearchQuery(v); setCurrentPage(1); }}
+              onClear={() => { setSearchQuery(''); setActiveTab('all'); setCurrentPage(1); }}
+              canClear={searchQuery.trim().length > 0 || activeTab !== 'all'}
               placeholder="搜尋報名序號、兒童姓名、戶號、家長電話…"
             />
           </CardHeader>
