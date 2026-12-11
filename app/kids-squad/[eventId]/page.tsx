@@ -40,8 +40,8 @@ const FILTERS: Filter[] = ['all', 'pending', 'arrived', 'absent'];
 
 const REFRESH_MS = 30_000;
 const REFRESH_JITTER_MS = 10_000;
-// 兩次更新至少間隔 15 秒：連按重新整理、切換 App、重新載入頁面都不會一直打 API
-const MIN_REFRESH_MS = 15_000;
+// 兩次更新至少間隔 10 秒（與伺服器名單快取相同）：連按重新整理、切換 App、重新載入頁面都不會一直打 API
+const MIN_REFRESH_MS = 10_000;
 
 const toMinutes = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map((v) => parseInt(v, 10));
@@ -116,7 +116,7 @@ export default function KidsSquadPage() {
     [sheetId]
   );
 
-  // 上次更新時間與名單存在 sessionStorage：重新載入頁面時，15 秒內直接用上次的資料
+  // 上次更新時間與名單存在 sessionStorage：重新載入頁面時，10 秒內直接用上次的資料
   const lastLoadKey = `${settingsKey}:lastLoad`;
   const lastLoadAt = useRef(0);
   const [cooldownLeft, setCooldownLeft] = useState(0);
@@ -137,7 +137,7 @@ export default function KidsSquadPage() {
     setUpdatedAt(new Date(at).toLocaleTimeString('zh-TW', { hour12: false }));
   }, []);
 
-  /** force：報到等操作後一定要更新；其他情況（手動、自動、回到前景）15 秒內只更新一次 */
+  /** force：報到等操作後一定要更新；其他情況（手動、自動、回到前景）10 秒內只更新一次 */
   const load = useCallback(async (force = false) => {
     if (!squad) return;
     if (!force && Date.now() - lastLoadAt.current < MIN_REFRESH_MS) {
