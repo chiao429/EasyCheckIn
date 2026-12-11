@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SiteFooter } from '@/components/SiteFooter';
+import { useHouseholdCancel } from '@/components/HouseholdCancel';
 import {
   CheckInResultDialog,
   FamilyPickDialog,
@@ -127,6 +128,7 @@ export default function KidsManagerPage() {
   const [squadLookupResult, setSquadLookupResult] = useState<SquadScheduleItem[] | null>(null);
 
   const effectiveSheetId = sheetFromQuery || process.env.GOOGLE_SHEET_ID || eventId;
+  const householdCancel = useHouseholdCancel({ configId, sheetId: effectiveSheetId, eventId, operator: staffName });
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -398,6 +400,15 @@ export default function KidsManagerPage() {
     setMessage(null);
 
     try {
+      // 同一戶還有其他已報到的孩子：先列出來讓同工勾選一起取消
+      if (selected.已到 === 'TRUE') {
+        const current = selected;
+        const opened = await householdCancel.open(current, async (msg) => {
+          setMessage(msg);
+          await refreshSelected(current.序號 || current.姓名);
+        });
+        if (opened) return;
+      }
       const response = await fetch('/api/kids/manager/cancel-checkin', {
         method: 'POST',
         headers: {
@@ -1065,6 +1076,8 @@ export default function KidsManagerPage() {
           onCancel={() => setFamily(null)}
         />
       )}
+
+      {householdCancel.dialog}
 
       {popup && <CheckInResultDialog people={popup} onClose={closePopup} />}
     </div>

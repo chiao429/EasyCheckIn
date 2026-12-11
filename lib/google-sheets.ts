@@ -970,6 +970,88 @@ export async function checkInKidsRows(
   return { checkedIn, markedAbsent, skipped };
 }
 
+// ───────── 兒童版：取消報到時一起列出同一戶 ─────────
+
+/**
+ * 找出某位兒童同一戶（戶號，與待聯繫同戶判斷相同）的其他孩子。
+ * 有 rowIndex 且姓名相符時以 rowIndex 為準，否則依序號或姓名找第一筆（與單筆取消相同）。
+ * 讀取共用 10 秒快取，不額外增加 Google 讀取。
+ */
+export async function findKidsHousehold(
+  sheetId: string,
+  target: { rowIndex?: number; identifier?: string; 姓名?: string }
+): Promise<{ main: KidsFamilyMember; others: KidsFamilyMember[] } | null> {
+  const { headerRow, rows, detailsOf } = await readKidsSheet(sheetId);
+  const toMember = (row: any[], i: number): KidsFamilyMember => ({
+    rowIndex: i + 2,
+    序號: (row[4] || '').toString(),
+    姓名: (row[5] || '').toString(),
+    已到: (row[0] || '').toString(),
+    需要聯繫: String(row[20] ?? ''),
+    到達時間: (row[1] || '').toString(),
+    小隊: detailsOf(row)[0]?.值 || '',
+    詳細欄位: detailsOf(row),
+  });
+  let idx = -1;
+  if (Number.isInteger(target.rowIndex) && (target.rowIndex as number) >= 2) {
+    const row = rows[(target.rowIndex as number) - 2];
+    if (row && (!target.姓名 || (row[5] || '').toString() === target.姓名)) idx = (target.rowIndex as number) - 2;
+  }
+  if (idx === -1 && target.identifier) {
+    idx = rows.findIndex(
+      (row) => (row[4] || '').toString() === target.identifier || (row[5] || '').toString() === target.identifier
+    );
+  }
+  if (idx === -1 || !rows[idx]) return null;
+  const households = assignKidsHouseholds(headerRow, rows);
+  const key = households[idx];
+  const main = toMember(rows[idx], idx);
+  if (!key) return { main, others: [] };
+  const others = rows
+    .map((row, i) => ({ row, i }))
+    .filter(({ i }) => i !== idx && households[i] === key)
+    .map(({ row, i }) => toMember(row, i));
+  return { main, others };
+}
+
+/** 一次取消多位兒童的報到（A/B 清空），只寫一次 Google；未報到或資料已變動的會略過 */
+export async function cancelKidsRows(
+  sheetId: string,
+  targets: { rowIndex: number; 姓名: string }[]
+): Promise<{
+  cancelled: { rowIndex: number; 序號: string; 姓名: string }[];
+  skipped: { 姓名: string; reason: string }[];
+}> {
+  const { sheets, rows } = await readKidsSheet(sheetId, { fresh: true });
+  const cancelled: { rowIndex: number; 序號: string; 姓名: string }[] = [];
+  const skipped: { 姓名: string; reason: string }[] = [];
+  const data: { range: string; values: string[][] }[] = [];
+  const seen = new Set<number>();
+  for (const t of targets) {
+    if (seen.has(t.rowIndex)) continue;
+    seen.add(t.rowIndex);
+    const row = rows[t.rowIndex - 2];
+    if (!row || (row[5] || '').toString() !== t.姓名) {
+      skipped.push({ 姓名: t.姓名, reason: '資料已變動，請重新查詢' });
+      continue;
+    }
+    if (row[0] !== 'TRUE') {
+      skipped.push({ 姓名: t.姓名, reason: '目前不是已報到' });
+      continue;
+    }
+    data.push({ range: `A${t.rowIndex}:B${t.rowIndex}`, values: [['', '']] });
+    cancelled.push({ rowIndex: t.rowIndex, 序號: (row[4] || '').toString(), 姓名: t.姓名 });
+  }
+  if (data.length > 0) {
+    await sheets.spreadsheets.values.batchUpdate({
+      spreadsheetId: sheetId,
+      requestBody: { valueInputOption: 'RAW', data },
+    });
+    patchKidsCaches(sheetId, cancelled.map((c) => ({ rowIndex: c.rowIndex, status: '', time: '' })));
+  }
+  return { cancelled, skipped };
+}
+
 // 紀錄管理員相關操作（例如代為簽到、取消簽到、標記不會來）
 // 以 eventId 為主鍵從活動設定表中找到對應列，依據該列 E 欄的 log sheet 連結寫入紀錄
 export type ManagerLogEntry = {
