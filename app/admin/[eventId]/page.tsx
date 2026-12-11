@@ -2,6 +2,7 @@
 
 import { filterAttendees } from '@/lib/attendee-search';
 import { useActivityInfo } from '@/components/useActivityWording';
+import { ActivityClosed } from '@/components/ActivityClosed';
 
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -51,7 +52,7 @@ interface Attendee {
 }
 
 export default function AdminPage() {
-  const { wording, name: activityName } = useActivityInfo('同工');
+  const { wording, name: activityName, archived } = useActivityInfo('同工');
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -666,6 +667,8 @@ export default function AdminPage() {
     }
   }, [authenticated]);
 
+  // 活動已封存：只顯示「此活動已關閉」，不顯示任何操作畫面
+  if (archived) return <ActivityClosed name={activityName} />;
   if (!authenticated) {
     return (
       <div className="min-h-screen craft-field flex flex-col items-center justify-center p-4">

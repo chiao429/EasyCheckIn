@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { SiteFooter } from '@/components/SiteFooter';
 import { useActivityInfo } from '@/components/useActivityWording';
+import { ActivityClosed } from '@/components/ActivityClosed';
 
 type LogRow = {
   row: number;
@@ -31,7 +32,7 @@ export function EventLogView({ variant }: { variant: '同工' | '兒童' }) {
   const searchParams = useSearchParams();
   const configId = searchParams.get('configId') || '';
   const sheetId = searchParams.get('sheet') || '';
-  const { name: activityName } = useActivityInfo(variant);
+  const { name: activityName, archived } = useActivityInfo(variant);
 
   const [rows, setRows] = useState<LogRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -106,6 +107,8 @@ export function EventLogView({ variant }: { variant: '同工' | '兒童' }) {
   const cooldownLeft = Math.max(0, Math.ceil((cooldownUntil - now) / 1000));
   const failedCount = useMemo(() => rows.filter((row) => row.result === 'FAILED').length, [rows]);
 
+  // 活動已封存：只顯示「此活動已關閉」，不顯示任何操作畫面
+  if (archived) return <ActivityClosed name={activityName} />;
   return (
     <div className="min-h-screen craft-field p-4 md:p-8 flex flex-col">
       <div className="max-w-7xl mx-auto w-full space-y-6 flex-1">

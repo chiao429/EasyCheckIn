@@ -1,6 +1,7 @@
 'use client';
 
 import { useActivityInfo } from '@/components/useActivityWording';
+import { ActivityClosed } from '@/components/ActivityClosed';
 
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -24,7 +25,7 @@ interface Attendee {
 }
 
 export default function ManagerPage() {
-  const { wording, name: activityName } = useActivityInfo('同工');
+  const { wording, name: activityName, archived } = useActivityInfo('同工');
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -365,6 +366,8 @@ export default function ManagerPage() {
     );
   };
 
+  // 活動已封存：只顯示「此活動已關閉」，不顯示任何操作畫面
+  if (archived) return <ActivityClosed name={activityName} />;
   return (
     <div className="min-h-screen craft-field p-4 md:p-8 flex flex-col">
       <div className="max-w-2xl mx-auto space-y-6 flex-1">

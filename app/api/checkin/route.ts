@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkIn, logManagerAction } from '@/lib/google-sheets';
-import { resolveRequestedActivity } from '@/lib/year-registry';
+import { ACTIVITY_CLOSED_MESSAGE, resolveRequestedActivity } from '@/lib/year-registry';
 
 // 簡單的併發/速率限制：每個執行個體每秒最多允許 45 次簽到請求
 // 注意：這是記憶體內的計數，對單一 serverless function 實例有效。
@@ -49,7 +49,8 @@ export async function POST(request: NextRequest) {
       attendeeName?: string;
       configId?: string;
     };
-    const { checkinClosed, sheetId, logSheetId } = await resolveRequestedActivity(eventId || null, requestedSheetId || null, configId, true);
+    const { archived, checkinClosed, sheetId, logSheetId } = await resolveRequestedActivity(eventId || null, requestedSheetId || null, configId, true);
+    if (archived) return NextResponse.json({ success: false, message: ACTIVITY_CLOSED_MESSAGE }, { status: 409 });
     if (checkinClosed) return NextResponse.json({ success: false, message: '此活動目前未開放報到' }, { status: 409 });
 
     if (!identifier || !sheetId) {

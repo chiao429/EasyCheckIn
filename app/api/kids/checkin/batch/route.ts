@@ -2,7 +2,7 @@ import { KidsSheetBusyError, withKidsSheetWrite } from '@/lib/kids-checkin-redis
 import { KidsCheckInPendingError } from '@/lib/google-sheets';
 import { NextRequest, NextResponse } from 'next/server';
 import { checkInKidsRows, isGoogleRateLimitError, logManagerActions } from '@/lib/google-sheets';
-import { resolveRequestedActivity } from '@/lib/year-registry';
+import { ACTIVITY_CLOSED_MESSAGE, resolveRequestedActivity } from '@/lib/year-registry';
 
 // 兒童版：同一家庭一次報到（最多 10 人），每位各寫一筆日誌
 export async function POST(request: NextRequest) {
@@ -17,7 +17,8 @@ export async function POST(request: NextRequest) {
       configId?: string;
     };
     const { targets, absentTargets, eventId, operator, configId } = body;
-    const { checkinClosed, sheetId, logSheetId } = await resolveRequestedActivity(eventId || null, body.sheetId || null, configId, true);
+    const { archived, checkinClosed, sheetId, logSheetId } = await resolveRequestedActivity(eventId || null, body.sheetId || null, configId, true);
+    if (archived) return NextResponse.json({ success: false, message: ACTIVITY_CLOSED_MESSAGE }, { status: 409 });
     if (checkinClosed) return NextResponse.json({ success: false, message: '此活動目前未開放報到' }, { status: 409 });
     if (!sheetId || !Array.isArray(targets) || targets.length === 0) {
       return NextResponse.json({ success: false, message: '請至少選擇一位' }, { status: 400 });

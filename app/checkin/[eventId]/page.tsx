@@ -1,6 +1,7 @@
 'use client';
 
 import { useActivityInfo } from '@/components/useActivityWording';
+import { ActivityClosed } from '@/components/ActivityClosed';
 
 import { useCallback, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -17,7 +18,7 @@ import {
 import { CheckCircle2, XCircle, Loader2, UserCheck } from 'lucide-react';
 
 export default function CheckInPage() {
-  const { wording, name: activityName } = useActivityInfo('同工');
+  const { wording, name: activityName, archived } = useActivityInfo('同工');
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -129,6 +130,8 @@ export default function CheckInPage() {
     }
   };
 
+  // 活動已封存：只顯示「此活動已關閉」，不顯示任何操作畫面
+  if (archived) return <ActivityClosed name={activityName} />;
   return (
     <div className="min-h-screen craft-field flex flex-col items-center justify-center p-4">
       <Card className="w-full max-w-md shadow-xl mb-8">

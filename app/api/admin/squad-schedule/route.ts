@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readActivityStates } from '@/lib/activity-state';
-import { hasYearAdminSession, resolveYearEvent } from '@/lib/year-registry';
+import { ACTIVITY_CLOSED_MESSAGE, hasYearAdminSession, resolveYearEvent } from '@/lib/year-registry';
 import { saveKidsSchedule } from '@/lib/google-sheets';
 
 const clock = /^(?:[01]?\d|2[0-3]):[0-5]\d$/;
@@ -33,9 +33,12 @@ export async function PUT(request: NextRequest) {
 
   try {
     const match = await resolveYearEvent(body.eventId, body.configId);
-    if (!match?.event.sheetId || !match.event.version.includes('兒童') ||
-        (await readActivityStates(match.registryId)).get(`${body.eventId}:${match.event.sheetId}`) === 'deleted') {
+    const state = match ? (await readActivityStates(match.registryId)).get(`${body.eventId}:${match.event.sheetId}`) : undefined;
+    if (!match?.event.sheetId || !match.event.version.includes('兒童') || state === 'deleted') {
       return NextResponse.json({ message: '找不到指定的兒童活動' }, { status: 404 });
+    }
+    if (state === 'archived' || match.config.status === 'archived') {
+      return NextResponse.json({ message: ACTIVITY_CLOSED_MESSAGE }, { status: 409 });
     }
     await saveKidsSchedule(match.event.sheetId, rows);
     return NextResponse.json({ success: true });

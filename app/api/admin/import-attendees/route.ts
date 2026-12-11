@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { NextRequest, NextResponse } from 'next/server';
 import { hasAdminSession } from '@/lib/admin-session';
 import { extractSheetIdFromUrl, getGoogleSheetsClient, invalidateKidsCache, logManagerAction } from '@/lib/google-sheets';
-import { registryConfigured, resolveYearEvent } from '@/lib/year-registry';
+import { readActivityStates } from '@/lib/activity-state';
+import { ACTIVITY_CLOSED_MESSAGE, registryConfigured, resolveYearEvent } from '@/lib/year-registry';
 import { createXlsxTemplate, parseXlsx } from '@/lib/xlsx';
 
 export const runtime = 'nodejs';
@@ -80,6 +81,10 @@ export async function POST(request: NextRequest) {
     if (annual) {
       const match = configId ? await resolveYearEvent(eventId, configId) : null;
       if (!match) return NextResponse.json({ success: false, message: '年度設定中找不到此活動' }, { status: 404 });
+      const state = (await readActivityStates(match.registryId)).get(`${eventId}:${match.event.sheetId}`);
+      if (match.config.status === 'archived' || state === 'archived' || state === 'deleted') {
+        return NextResponse.json({ success: false, message: ACTIVITY_CLOSED_MESSAGE }, { status: 409 });
+      }
       sheetId = match.event.sheetId;
       logSheetId = match.event.logSheetId || null;
       resolvedVersion = match.event.version;

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { KidsSheetBusyError, withKidsSheetWrite } from '@/lib/kids-checkin-redis';
 import { cancelKidsRows, isGoogleRateLimitError, logManagerActions } from '@/lib/google-sheets';
-import { resolveRequestedActivity } from '@/lib/year-registry';
+import { ACTIVITY_CLOSED_MESSAGE, resolveRequestedActivity } from '@/lib/year-registry';
 
 // 兒童版：同一戶一起取消報到（最多 10 人）。名單只寫一次、日誌也合併成一次寫入，節省 Google 寫入配額
 export async function POST(request: NextRequest) {
@@ -14,7 +14,8 @@ export async function POST(request: NextRequest) {
       configId?: string;
     };
     const { targets, eventId, operator, configId } = body;
-    const { sheetId, logSheetId } = await resolveRequestedActivity(eventId || null, body.sheetId || null, configId);
+    const { sheetId, logSheetId, archived } = await resolveRequestedActivity(eventId || null, body.sheetId || null, configId, false, true);
+    if (archived) return NextResponse.json({ success: false, message: ACTIVITY_CLOSED_MESSAGE }, { status: 409 });
     if (!sheetId || !eventId || !Array.isArray(targets) || targets.length === 0) {
       return NextResponse.json({ success: false, message: '請至少選擇一位' }, { status: 400 });
     }

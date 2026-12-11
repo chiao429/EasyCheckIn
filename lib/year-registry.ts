@@ -390,9 +390,11 @@ export async function resolveYearEvent(eventId: string, configId?: string, legac
 // 不受 Vercel 多個 serverless instance 影響。偽造或改過的 cookie 驗章失敗，會回到完整解析。
 type ResolvedActivity = {
   sheetId: string; version: string; logSheetId: string | null; acceptsCheckins: boolean; registryId: string;
+  configArchived: boolean;
 };
 const ACTIVITY_PASS_TTL_MS = 30 * 60_000; // 年度設定變更（改綁定、關閉年度報到）最晚 30 分鐘生效
-const ACTIVITY_PASS_PREFIX = 'ec_act_';
+// 通行證內容有新增欄位（configArchived）時換前綴，讓舊 cookie 自動失效
+const ACTIVITY_PASS_PREFIX = 'ec_act2_';
 
 function activityPassSecret() {
   const secret = sessionSecret();
@@ -454,30 +456,42 @@ async function resolveActivityForRequest(eventId: string, configId: string, shee
     logSheetId: match.event.logSheetId ?? null,
     acceptsCheckins: match.config.acceptsCheckins,
     registryId: match.registryId,
+    configArchived: match.config.status === 'archived',
   };
   await writeActivityPass(key, resolved);
   return resolved;
 }
 
+/**
+ * 解析請求對應的活動名單。
+ * - checkin：寫入報到，需確認「報到開放」。
+ * - write：其他寫入（取消報到、標記遲到、聯繫狀態、匯入名單…），需確認活動未封存。
+ * 兩者都會讀「活動狀態」（同 instance 10 秒快取，與報到共用，不另外增加讀取次數）。
+ */
 export async function resolveRequestedActivity(
-  eventId: string | null, sheetId: string | null, configId?: string | null, checkin = false,
+  eventId: string | null, sheetId: string | null, configId?: string | null, checkin = false, write = checkin,
 ) {
-  if (!registryConfigured()) return { sheetId, logSheetId: undefined };
+  if (!registryConfigured()) return { sheetId, logSheetId: undefined, archived: false };
   const activity = eventId && (configId || sheetId)
     ? await resolveActivityForRequest(eventId, configId || '', sheetId || '')
     : null;
-  // 只有寫入報到時才需要確認「報到開放／關閉」（管理者隨時可能關閉），10 秒快取
-  const state = checkin && activity
+  // 只有寫入時才需要確認活動狀態（管理者隨時可能關閉或封存），10 秒快取
+  const state = (checkin || write) && activity
     ? (await memo(`states:${activity.registryId}`, ACTIVITY_STATE_TTL_MS, () => readActivityStates(activity.registryId)))
       .get(`${eventId}:${activity.sheetId}`) || 'open'
     : 'open';
+  const archived = Boolean(write && activity && (activity.configArchived || state === 'archived' || state === 'deleted'));
+  const checkinClosed = Boolean(checkin && activity && (!activity.acceptsCheckins || state !== 'open'));
   return {
-    sheetId: activity && (!checkin || (activity.acceptsCheckins && state === 'open')) ? activity.sheetId : null,
+    sheetId: activity && !archived && !checkinClosed ? activity.sheetId : null,
     version: activity?.version,
-    checkinClosed: Boolean(checkin && activity && (!activity.acceptsCheckins || state !== 'open')),
+    checkinClosed,
+    archived,
     logSheetId: activity?.logSheetId ?? null,
   };
 }
+
+export const ACTIVITY_CLOSED_MESSAGE = '此活動已關閉';
 
 export async function resolveRequestedSheet(eventId: string | null, sheetId: string | null, configId?: string | null) {
   return (await resolveRequestedActivity(eventId, sheetId, configId)).sheetId;

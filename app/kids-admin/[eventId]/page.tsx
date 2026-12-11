@@ -2,6 +2,7 @@
 
 import { filterAttendees } from '@/lib/attendee-search';
 import { useActivityInfo } from '@/components/useActivityWording';
+import { ActivityClosed } from '@/components/ActivityClosed';
 import { householdContactCovers } from '@/lib/kids-household';
 
 import { useState, useEffect } from 'react';
@@ -31,7 +32,7 @@ interface Attendee {
 }
 
 export default function KidsAdminPage() {
-  const { wording, name: activityName } = useActivityInfo();
+  const { wording, name: activityName, archived } = useActivityInfo();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -441,6 +442,8 @@ export default function KidsAdminPage() {
     }
   }, [authenticated]);
 
+  // 活動已封存：只顯示「此活動已關閉」，不顯示任何操作畫面
+  if (archived) return <ActivityClosed name={activityName} />;
   if (!authenticated) {
     return (
       <div className="min-h-screen craft-field flex flex-col items-center justify-center p-4">
