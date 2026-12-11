@@ -345,7 +345,6 @@ export default function KidsAdminPage() {
       setRandomWriteMessage('無法取得壓測結果，請先檢查測試名單。');
     } finally {
       setRandomWriteRunning(false);
-      void fetchAttendees('all');
     }
   };
 
@@ -868,7 +867,7 @@ export default function KidsAdminPage() {
           <CardHeader>
             <CardTitle className="text-lg">{wording("實際寫入測試（兒童簽到）")}</CardTitle>
             <CardDescription>
-              將目前活動中序號為 LOADTEST-數字的測試名單標記為已報到，並回讀 Google Sheets。
+              自動建立所選筆數的測試名單，完成寫入與回讀後刪除暫存工作表。
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

@@ -626,9 +626,12 @@ async function writeKidsCheckIn(write: () => Promise<unknown>) {
 export async function checkInKids(
   sheetId: string,
   identifier: string,
-  rowIndex?: number
+  rowIndex?: number,
+  sheetTitle?: string,
 ): Promise<{ success: boolean; message: string; data?: Attendee }> {
   const sheets = getGoogleSheetsClient();
+
+  const rangePrefix = sheetTitle ? "'" + sheetTitle.replaceAll("'", "''") + "'!" : '';
 
   try {
     if (typeof rowIndex === 'number' && rowIndex >= 2) {
@@ -636,7 +639,7 @@ export async function checkInKids(
       // 寫入前重新讀取該列：已報到不得重複報到；列內容與序號/姓名不符時（列被移動）拒絕寫入
       const current = await sheets.spreadsheets.values.get({
         spreadsheetId: sheetId,
-        range: `A${targetRowNumber}:F${targetRowNumber}`,
+        range: `${rangePrefix}A${targetRowNumber}:F${targetRowNumber}`,
       });
       const currentRow = current.data.values?.[0] || [];
       const currentSerial = (currentRow[4] || '').toString();
@@ -663,15 +666,15 @@ export async function checkInKids(
 
       await writeKidsCheckIn(() => sheets.spreadsheets.values.update({
         spreadsheetId: sheetId,
-        range: `A${targetRowNumber}:B${targetRowNumber}`,
+        range: `${rangePrefix}A${targetRowNumber}:B${targetRowNumber}`,
         valueInputOption: 'RAW',
         requestBody: {
           values: [['TRUE', now]],
         },
       }));
 
-      kidsFullSheetCache.delete(sheetId);
-      const cached = kidsSheetCache.get(sheetId);
+      if (!sheetTitle) kidsFullSheetCache.delete(sheetId);
+      const cached = sheetTitle ? undefined : kidsSheetCache.get(sheetId);
       if (cached) {
         const cacheRowIndex = targetRowNumber - 2;
         if (cacheRowIndex >= 0 && cacheRowIndex < cached.dataRows.length) {
@@ -696,7 +699,7 @@ export async function checkInKids(
 
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: sheetId,
-      range: 'A2:F',
+      range: `${rangePrefix}A2:F`,
     });
 
     const rows = response.data.values || [];
@@ -752,7 +755,7 @@ export async function checkInKids(
     const actualRowIndex = matchedIndex + 2;
     await writeKidsCheckIn(() => sheets.spreadsheets.values.update({
       spreadsheetId: sheetId,
-      range: `A${actualRowIndex}:B${actualRowIndex}`,
+      range: `${rangePrefix}A${actualRowIndex}:B${actualRowIndex}`,
       valueInputOption: 'RAW',
       requestBody: {
         values: [['TRUE', now]],
