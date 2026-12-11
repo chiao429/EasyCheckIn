@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { SiteFooter } from '@/components/SiteFooter';
 import {
   CheckInResultDialog,
+  FamilyCancelDialog,
   FamilyPickDialog,
   type CheckInInfo,
   type FamilyCandidate,
@@ -65,6 +66,8 @@ export default function KidsManagerPage() {
   const [popup, setPopup] = useState<CheckInInfo[] | null>(null);
   const [family, setFamily] = useState<FamilyCandidate[] | null>(null);
   const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [cancelFamily, setCancelFamily] = useState<FamilyCandidate[] | null>(null);
+  const [cancelPicked, setCancelPicked] = useState<Set<number>>(new Set());
   const closePopup = useCallback(() => setPopup(null), []);
   // 最近的報到紀錄：最新在前，最多保留 3 筆（存在這台裝置的瀏覽器）
   const HISTORY_LIMIT = 3;
@@ -392,7 +395,80 @@ export default function KidsManagerPage() {
     }
   };
 
+  // 取消報到：同一戶有其他兄弟姊妹時，列出全戶讓工作人員勾選要一起取消的人
   const handleCancelCheckIn = async () => {
+    if (!selected || !effectiveSheetId) return;
+    if (typeof selected.rowIndex === 'number') {
+      setActionLoading(true);
+      setMessage(null);
+      try {
+        const members = await fetchHousehold(selected.rowIndex);
+        if (members.length > 1) {
+          const list: FamilyCandidate[] = members.map((m) => ({
+            rowIndex: m.rowIndex as number,
+            序號: m.序號,
+            姓名: m.姓名,
+            已到: m.已到,
+            到達時間: m.到達時間,
+            備註: m.詳細欄位?.[0]?.值 ? `小隊 ${m.詳細欄位[0].值}` : undefined,
+          }));
+          setCancelFamily(list);
+          // 預設勾選與目前這位狀態相同的家人（通常是一起報到的兄弟姊妹）
+          setCancelPicked(new Set(list.filter((m) => m.已到 === selected.已到).map((m) => m.rowIndex)));
+          setActionLoading(false);
+          return;
+        }
+      } catch (error) {
+        // 查不到家人時直接取消這一位
+        console.error('Kids family lookup error:', error);
+      }
+      setActionLoading(false);
+    }
+    await cancelSelectedOnly();
+  };
+
+  const handleFamilyCancel = async () => {
+    if (!cancelFamily || !selected) return;
+    const targets = cancelFamily.filter((m) => cancelPicked.has(m.rowIndex));
+    if (targets.length === 0) return;
+    setActionLoading(true);
+    setMessage(null);
+    const done: string[] = [];
+    const failed: string[] = [];
+    try {
+      // 依序處理，避免同時寫入同一份名單
+      for (const m of targets) {
+        try {
+          const response = await fetch('/api/kids/manager/cancel-checkin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              configId,
+              sheetId: effectiveSheetId,
+              identifier: m.序號 || m.姓名,
+              eventId,
+              attendeeName: m.姓名,
+              operator: staffName,
+            }),
+          });
+          const data = await response.json();
+          (data.success ? done : failed).push(m.姓名);
+        } catch {
+          failed.push(m.姓名);
+        }
+      }
+      setCancelFamily(null);
+      setMessage(
+        (done.length ? wording(`✅ 已取消報到 ${done.length} 位，狀態恢復為未報到：${done.join('、')}`) : '') +
+          (failed.length ? `${done.length ? '；' : ''}${wording(`❌ 取消失敗：${failed.join('、')}，請稍等 10 秒後再重試`)}` : '')
+      );
+      await refreshSelected(selected.序號 || selected.姓名);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const cancelSelectedOnly = async () => {
     if (!selected || !effectiveSheetId) return;
     setActionLoading(true);
     setMessage(null);
@@ -1063,6 +1139,22 @@ export default function KidsManagerPage() {
           }}
           onConfirm={handleFamilyCheckIn}
           onCancel={() => setFamily(null)}
+        />
+      )}
+
+      {cancelFamily && (
+        <FamilyCancelDialog
+          members={cancelFamily}
+          picked={cancelPicked}
+          loading={actionLoading}
+          onToggle={(rowIndex, checked) => {
+            const next = new Set(cancelPicked);
+            if (checked) next.add(rowIndex);
+            else next.delete(rowIndex);
+            setCancelPicked(next);
+          }}
+          onConfirm={handleFamilyCancel}
+          onCancel={() => setCancelFamily(null)}
         />
       )}
 

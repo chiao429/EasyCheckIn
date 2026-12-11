@@ -176,3 +176,84 @@ export function FamilyPickDialog({
     </div>
   );
 }
+
+/** 取消報到：列出同一戶的家人，勾選要一起取消（或恢復）的人 */
+export function FamilyCancelDialog({
+  members,
+  picked,
+  onToggle,
+  onConfirm,
+  onCancel,
+  loading,
+}: {
+  members: FamilyCandidate[];
+  picked: Set<number>;
+  onToggle: (rowIndex: number, checked: boolean) => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+  loading: boolean;
+}) {
+  const wording = useActivityWording();
+  const statusText = (m: FamilyCandidate) =>
+    m.已到 === 'TRUE' ? wording(`已報到${m.到達時間 ? ` ${m.到達時間}` : ''}`) : m.已到 === 'CANCELLED' ? '不會出席' : wording('未報到');
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="family-cancel-title"
+    >
+      <div className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+        <p id="family-cancel-title" className="text-xl font-bold text-gray-900">
+          {wording('要一起取消報到嗎？')}
+        </p>
+        <p className="mt-1 text-sm text-gray-600">以下是同一個家長電話的兄弟姊妹，請勾選要恢復為未報到的孩子。</p>
+        <ul className="mt-4 space-y-2">
+          {members.map((m) => {
+            const cancellable = m.已到 === 'TRUE' || m.已到 === 'CANCELLED';
+            return (
+              <li key={m.rowIndex}>
+                <label
+                  className={`flex items-center gap-3 rounded-lg border p-3 ${
+                    cancellable ? 'border-gray-300' : 'border-gray-200 bg-gray-50 text-gray-400'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5"
+                    disabled={!cancellable}
+                    checked={picked.has(m.rowIndex)}
+                    onChange={(e) => onToggle(m.rowIndex, e.target.checked)}
+                  />
+                  <span className="flex-1">
+                    <span className="block text-lg font-medium">{m.姓名}</span>
+                    {m.備註 && <span className="block text-xs text-gray-500">{m.備註}</span>}
+                  </span>
+                  <span className="text-right text-sm">{statusText(m)}</span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+        <Button
+          variant="outline"
+          className="mt-5 h-12 w-full border-slate-400 text-lg text-slate-800"
+          disabled={loading || picked.size === 0}
+          onClick={onConfirm}
+        >
+          {loading ? (
+            <>
+              <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+              處理中...
+            </>
+          ) : (
+            wording(`確認取消報到（${picked.size} 位）`)
+          )}
+        </Button>
+        <Button variant="ghost" className="mt-2 w-full" disabled={loading} onClick={onCancel}>
+          返回
+        </Button>
+      </div>
+    </div>
+  );
+}
