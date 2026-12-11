@@ -841,6 +841,7 @@ export interface KidsFamilyMember {
   序號: string;
   姓名: string;
   已到: string;
+  需要聯繫: string;
   到達時間: string;
   小隊: string;
   詳細欄位: DetailField[];
@@ -856,6 +857,7 @@ export async function findKidsFamily(
     序號: (row[4] || '').toString(),
     姓名: (row[5] || '').toString(),
     已到: (row[0] || '').toString(),
+    需要聯繫: String(row[20] ?? ''),
     到達時間: (row[1] || '').toString(),
     小隊: detailsOf(row)[0]?.值 || '',
     詳細欄位: detailsOf(row),

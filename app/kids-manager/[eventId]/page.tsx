@@ -285,6 +285,7 @@ export default function KidsManagerPage() {
             序號: m.序號,
             姓名: m.姓名,
             已到: m.已到,
+            已聯繫: m.需要聯繫 === 'TRUE',
             到達時間: m.到達時間,
             備註: m.詳細欄位?.[0]?.值 ? `小隊 ${m.詳細欄位[0].值}` : undefined,
           }));
@@ -479,7 +480,11 @@ export default function KidsManagerPage() {
       });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || '標記為已聯繫失敗');
-      await refreshSelected(identifier);
+      const updatedRows = new Set<number>(data.updatedRows);
+      setResults(current => current.map(attendee =>
+        attendee.rowIndex !== undefined && updatedRows.has(attendee.rowIndex)
+          ? { ...attendee, 需要聯繫: 'TRUE' } : attendee));
+      setSelected(current => current === selected ? { ...current, 需要聯繫: 'TRUE' } : current);
       setMessage('✅ 已標記為已聯繫');
     } catch (error) {
       setMessage(`❌ ${error instanceof Error ? error.message : '標記為已聯繫失敗'}`);
@@ -562,6 +567,11 @@ export default function KidsManagerPage() {
         <span className="inline-flex shrink-0 items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
           <Ban className="w-3 h-3 mr-1" /> {wording(" 不會出席\n        ")}</span>
       );
+    }
+    if (attendee.需要聯繫 === 'TRUE') {
+      return <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-medium text-blue-800">
+        {wording('已聯繫（未簽到）')}
+      </span>;
     }
     return (
       <span className="inline-flex shrink-0 items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-800">

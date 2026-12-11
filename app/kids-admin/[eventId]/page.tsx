@@ -730,6 +730,10 @@ export default function KidsAdminPage() {
                                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
                                     <UserX className="w-3 h-3 mr-1" />
                                     {wording("\n                                    不會出席\n                                  ")}</span>
+                                ) : attendee.需要聯繫 === 'TRUE' ? (
+                                  <span className="inline-flex items-center rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-medium text-blue-800">
+                                    {wording('已聯繫（未簽到）')}
+                                  </span>
                                 ) : (
                                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
                                     <UserX className="w-3 h-3 mr-1" />

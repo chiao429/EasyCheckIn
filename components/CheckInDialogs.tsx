@@ -21,6 +21,7 @@ export interface FamilyCandidate {
   到達時間: string;
   /** 補充說明，例如所屬小隊 */
   備註?: string;
+  已聯繫?: boolean;
 }
 
 /** 報到成功後顯示報名資訊（可多位） */
@@ -139,7 +140,13 @@ export function FamilyPickDialog({
                     <span className="block text-lg font-medium">{m.姓名}</span>
                     {m.備註 && <span className="block text-xs text-gray-500">{m.備註}</span>}
                   </span>
-                  <span className="text-sm">{done ? wording('已報到') : m.序號 ? `#${m.序號}` : ''}</span>
+                  {m.已聯繫 && !done && m.已到 !== 'CANCELLED' ? (
+                    <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">
+                      {wording('已聯繫（未簽到）')}
+                    </span>
+                  ) : (
+                    <span className="text-sm">{done ? wording('已報到') : m.序號 ? `#${m.序號}` : ''}</span>
+                  )}
                 </label>
               </li>
             );

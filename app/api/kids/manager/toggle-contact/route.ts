@@ -105,30 +105,24 @@ export async function POST(request: NextRequest) {
       values: [[newContactStatus]],
     });
 
-    // 2. 如果有家長姓名，則將同家長的其他孩子也更新為相同狀態（不論是否已報到）
-    if (parentName && parentColIndex !== -1) {
-      for (let i = 0; i < dataRows.length; i++) {
-        if (i === rowIndex) continue; // 跳過當前這筆
-        
-        const row = dataRows[i];
-        const otherParentName = (row[parentColIndex] || '').toString();
-        const otherContactStatus = (row[20] || '').toString(); // U 欄
-        
-        // 如果家長姓名相同
-        if (otherParentName === parentName) {
-          // 標記為已聯繫時：將尚未聯繫的也標記為已聯繫
-          // 取消已聯繫時：將已聯繫的也取消
-          if (
-            (newContactStatus === 'TRUE' && otherContactStatus !== 'TRUE') ||
-            (newContactStatus === '' && otherContactStatus === 'TRUE')
-          ) {
-            const otherActualRowIndex = i + 2;
-            updateRanges.push({
-              range: `U${otherActualRowIndex}`,
-              values: [[newContactStatus]],
-            });
-          }
-        }
+    const siblingSerialCol = headerRow.findIndex(value => String(value).trim() === '手足序號');
+    const siblingSerials = (row: unknown[]) => String(row[siblingSerialCol] ?? '').split(/[、,，;；\s]+/);
+    const target = dataRows[rowIndex];
+    const targetSerial = String(target[4] ?? '').trim();
+    const phoneCol = headerRow.findIndex(value => String(value).includes('家長') && String(value).includes('電話'));
+    const phoneOf = (row: unknown[]) => String(row[phoneCol] ?? '').replace(/\D/g, '');
+    const targetPhone = phoneOf(target);
+    for (const [index, row] of dataRows.entries()) {
+      if (index === rowIndex || !String(row[5] ?? '').trim()) continue;
+      const serial = String(row[4] ?? '').trim();
+      const sameParent = parentName && String(row[parentColIndex] ?? '').trim() === parentName;
+      const otherPhone = phoneOf(row);
+      const samePhone = targetPhone.length >= 8 && targetPhone === otherPhone;
+      const sibling = (serial && siblingSerials(target).includes(serial))
+        || (targetSerial && siblingSerials(row).includes(targetSerial));
+      if ((sibling || samePhone || (sameParent && (!targetPhone || !otherPhone)))
+          && (String(row[20] ?? '') === 'TRUE') !== (newContactStatus === 'TRUE')) {
+        updateRanges.push({ range: `U${index + 2}`, values: [[newContactStatus]] });
       }
     }
 
@@ -159,6 +153,7 @@ export async function POST(request: NextRequest) {
       success: true,
       message: newContactStatus === 'TRUE' ? '已標記為已聯繫' : '已取消已聯繫',
       newStatus: newContactStatus,
+      updatedRows: updateRanges.map(({ range }) => Number(range.slice(1))),
     });
   } catch (error) {
     console.error('Kids manager toggle-contact error:', error);
