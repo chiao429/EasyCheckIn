@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SiteFooter } from '@/components/SiteFooter';
 import { AttendeeImport } from '@/components/admin/AttendeeImport';
-import { Users, UserCheck, UserX, Search, RefreshCw, Download, Lock, Eye, EyeOff, Loader2, ArrowLeft } from 'lucide-react';
+import { Users, UserCheck, UserX, Search, RefreshCw, Download, Lock, Eye, EyeOff, Loader2, ArrowLeft, ScrollText } from 'lucide-react';
 
 const KIDS_ADMIN_SESSION_KEY = 'easycheckin_kids_admin_session';
 const ADMIN_SESSION_DURATION_MS = 15 * 60 * 1000;
@@ -536,6 +536,12 @@ export default function KidsAdminPage() {
                 </Button>
               </a>
             )}
+            <Link href={`/kids-admin/${encodeURIComponent(eventId)}/logs${searchParams.toString() ? `?${searchParams.toString()}` : ''}`}>
+              <Button variant="outline" className="whitespace-nowrap">
+                <ScrollText className="w-4 h-4 mr-2" />
+                操作日誌
+              </Button>
+            </Link>
             {!activitySheetUrl && !logSheetUrl && (
               <Button variant="outline" disabled className="whitespace-nowrap opacity-70">
                 試算表連結未設定
