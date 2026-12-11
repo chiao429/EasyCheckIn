@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { searchKidsAttendee, logManagerAction } from '@/lib/google-sheets';
+import { searchKidsAttendee, logManagerAction, isGoogleRateLimitError } from '@/lib/google-sheets';
 import { resolveRequestedSheet } from '@/lib/year-registry';
 
 export async function GET(request: NextRequest) {
@@ -25,6 +25,10 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error('Kids search API error:', error);
+    // 被 Google 限流時不要再寫系統日誌（只會再多用配額），請同工稍後再試
+    if (isGoogleRateLimitError(error)) {
+      return NextResponse.json({ success: false, message: '多人訪問系統中，請稍後10秒再重試' }, { status: 429 });
+    }
 
     try {
       const searchParams = request.nextUrl.searchParams;

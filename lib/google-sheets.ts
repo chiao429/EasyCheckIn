@@ -724,17 +724,7 @@ export async function checkInKids(
         },
       }));
 
-      if (!sheetTitle) kidsFullSheetCache.delete(sheetId);
-      const cached = sheetTitle ? undefined : kidsSheetCache.get(sheetId);
-      if (cached) {
-        const cacheRowIndex = targetRowNumber - 2;
-        if (cacheRowIndex >= 0 && cacheRowIndex < cached.dataRows.length) {
-          const cacheRow = cached.dataRows[cacheRowIndex] || [];
-          cacheRow[0] = 'TRUE';
-          cacheRow[1] = now;
-          cached.dataRows[cacheRowIndex] = cacheRow;
-        }
-      }
+      if (!sheetTitle) patchKidsCaches(sheetId, [{ rowIndex: targetRowNumber, status: 'TRUE', time: now }]);
 
       return {
         success: true,
@@ -812,6 +802,8 @@ export async function checkInKids(
         values: [['TRUE', now]],
       },
     }));
+
+    if (!sheetTitle) patchKidsCaches(sheetId, [{ rowIndex: actualRowIndex, status: 'TRUE', time: now }]);
 
     const updatedRow = rows[matchedIndex];
     const 序號 = (updatedRow[4] || '').toString();
@@ -969,32 +961,18 @@ export async function checkInKidsRows(
       spreadsheetId: sheetId,
       requestBody: { valueInputOption: 'RAW', data },
     }));
-    // 同步快取，避免 10 秒內查詢仍顯示未報到
-    kidsFullSheetCache.delete(sheetId);
-    const cached = kidsSheetCache.get(sheetId);
-    if (cached) {
-      for (const c of checkedIn) {
-        const cacheRow = cached.dataRows[c.rowIndex - 2];
-        if (cacheRow) {
-          cacheRow[0] = 'TRUE';
-          cacheRow[1] = now;
-        }
-      }
-      for (const a of markedAbsent) {
-        const cacheRow = cached.dataRows[a.rowIndex - 2];
-        if (cacheRow) {
-          cacheRow[0] = 'CANCELLED';
-          cacheRow[1] = '';
-        }
-      }
-    }
+    // 同步快取，避免 10 秒內查詢仍顯示未報到（直接更新，不清掉整份快取，避免小隊長頁、同戶查詢重讀整份名單）
+    patchKidsCaches(sheetId, [
+      ...checkedIn.map((c) => ({ rowIndex: c.rowIndex, status: 'TRUE', time: now })),
+      ...markedAbsent.map((a) => ({ rowIndex: a.rowIndex, status: 'CANCELLED', time: '' })),
+    ]);
   }
   return { checkedIn, markedAbsent, skipped };
 }
 
 // 紀錄管理員相關操作（例如代為簽到、取消簽到、標記不會來）
 // 以 eventId 為主鍵從活動設定表中找到對應列，依據該列 E 欄的 log sheet 連結寫入紀錄
-export async function logManagerAction(params: {
+export type ManagerLogEntry = {
   eventId: string;
   logSheetId?: string | null;
   action:
@@ -1017,11 +995,56 @@ export async function logManagerAction(params: {
   result: 'SUCCESS' | 'FAILED';
   message?: string;
   operator?: string;
-}) {
-  const { eventId, action, identifier, attendeeName, result, message, operator } = params;
+};
+
+function displayActionOf(action: ManagerLogEntry['action']) {
+  switch (action) {
+      case 'manager_checkin':
+        return '代為簽到-成功';
+      case 'manager_checkin_failed':
+        return '代為簽到-失敗';
+      case 'cancel_checkin':
+        return '取消簽到-成功';
+      case 'cancel_checkin_failed':
+        return '取消簽到-失敗';
+      case 'mark_cancelled':
+        return '標記不會來-成功';
+      case 'mark_cancelled_failed':
+        return '標記不會來-失敗';
+      case 'mark_late':
+        return '標記晚到-成功';
+      case 'mark_late_failed':
+        return '標記晚到-失敗';
+      case 'admin_login':
+        return '後台登入-成功';
+      case 'import_attendees':
+        return '匯入名單';
+      case 'system_error':
+        return '系統錯誤';
+      case 'system_warning':
+        return '系統警告';
+      default:
+        return action;
+    }
+}
+
+// 日誌表已確認有標題列（同一 instance 內只檢查一次，省下每筆日誌一次讀取）
+const logHeaderReady = new Set<string>();
+
+export async function logManagerAction(params: ManagerLogEntry) {
+  return logManagerActions([params]);
+}
+
+/**
+ * 寫入多筆日誌（同一活動），只呼叫一次 append，節省 Google 寫入配額。
+ * 限流（429）時表示沒有寫入，等 1.5~3 秒重試一次；仍失敗只記錄錯誤，不影響報到結果。
+ */
+export async function logManagerActions(entries: ManagerLogEntry[]) {
+  if (entries.length === 0) return;
+  const { eventId } = entries[0];
 
   const configSheetId = process.env.GOOGLE_EVENT_CONFIG_SHEET_ID;
-  let logSheetId = params.logSheetId;
+  let logSheetId = entries[0].logSheetId;
   if (logSheetId === null || (logSheetId === undefined && (process.env.GOOGLE_YEAR_ROOT_FOLDER_ID || process.env.GOOGLE_YEAR_REGISTRY_SHEET_ID || !configSheetId))) return;
 
   const sheets = getGoogleSheetsClient();
@@ -1038,12 +1061,6 @@ export async function logManagerAction(params: {
       return;
     }
 
-    console.log('logManagerAction: using logSheetId for eventId', {
-      eventId,
-      logSheetId,
-      action,
-    });
-
     const now = new Date().toLocaleString('zh-TW', {
       timeZone: 'Asia/Taipei',
       year: 'numeric',
@@ -1054,74 +1071,66 @@ export async function logManagerAction(params: {
       second: '2-digit',
     });
 
-    // 將內部動作代碼轉成中文描述
-    const displayAction = (() => {
-      switch (action) {
-        case 'manager_checkin':
-          return '代為簽到-成功';
-        case 'manager_checkin_failed':
-          return '代為簽到-失敗';
-        case 'cancel_checkin':
-          return '取消簽到-成功';
-        case 'cancel_checkin_failed':
-          return '取消簽到-失敗';
-        case 'mark_cancelled':
-          return '標記不會來-成功';
-        case 'mark_cancelled_failed':
-          return '標記不會來-失敗';
-        case 'mark_late':
-          return '標記晚到-成功';
-        case 'mark_late_failed':
-          return '標記晚到-失敗';
-        case 'admin_login':
-          return '後台登入-成功';
-        case 'import_attendees':
-          return '匯入名單';
-        case 'system_error':
-          return '系統錯誤';
-        case 'system_warning':
-          return '系統警告';
-        default:
-          return action;
-      }
-    })();
-
     // 確保 log Sheet 有標題列
-    const headerResponse = await sheets.spreadsheets.values.get({
-      spreadsheetId: logSheetId,
-      range: 'A1:G1',
-    });
-
-    if (!headerResponse.data.values || headerResponse.data.values.length === 0) {
-      await sheets.spreadsheets.values.update({
+    if (!logHeaderReady.has(logSheetId)) {
+      const headerResponse = await sheets.spreadsheets.values.get({
         spreadsheetId: logSheetId,
         range: 'A1:G1',
-        valueInputOption: 'RAW',
-        requestBody: {
-          values: [['時間', '操作人員', '動作', '序號', '姓名', '操作結果', '備註']],
-        },
       });
+
+      if (!headerResponse.data.values || headerResponse.data.values.length === 0) {
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: logSheetId,
+          range: 'A1:G1',
+          valueInputOption: 'RAW',
+          requestBody: {
+            values: [['時間', '操作人員', '動作', '序號', '姓名', '操作結果', '備註']],
+          },
+        });
+      }
+      logHeaderReady.add(logSheetId);
     }
 
-    // 寫入一筆 log 記錄（欄位順序：時間, 操作人員, 動作, 序號, 姓名, 操作結果, 備註）
-    await sheets.spreadsheets.values.append({
-      spreadsheetId: logSheetId,
+    // 欄位順序：時間, 操作人員, 動作, 序號, 姓名, 操作結果, 備註
+    const values = entries.map(({ action, identifier, attendeeName, result, message, operator }) => [
+      now,
+      operator || '',
+      displayActionOf(action),
+      identifier,
+      attendeeName || '',
+      result,
+      message && message.trim() ? message : '-',
+    ]);
+    const append = () => sheets.spreadsheets.values.append({
+      spreadsheetId: logSheetId as string,
       range: 'A:G',
       valueInputOption: 'RAW',
-      requestBody: {
-        values: [[
-          now,
-          operator || '',
-          displayAction,
-          identifier,
-          attendeeName || '',
-          result,
-          message && message.trim() ? message : '-',
-        ]],
-      },
+      requestBody: { values },
     });
+    try {
+      await append();
+    } catch (error) {
+      if (!isGoogleRateLimitError(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 1500 + Math.floor(Math.random() * 1500)));
+      await append();
+    }
   } catch (error) {
     console.error('Error logging manager action:', error);
+  }
+}
+
+/** 報到寫入成功後，直接更新記憶體中的名單快取（A 欄狀態、B 欄時間） */
+function patchKidsCaches(sheetId: string, updates: { rowIndex: number; status: string; time: string }[]) {
+  const full = kidsFullSheetCache.get(sheetId);
+  const part = kidsSheetCache.get(sheetId);
+  for (const { rowIndex, status, time } of updates) {
+    for (const row of [full?.values[rowIndex - 1], part?.dataRows[rowIndex - 2]]) {
+      if (!row) continue;
+      row[0] = status;
+      row[1] = time;
+    }
+    // 快取裡找不到這一列（名單在快取後有新增列）：整份重讀比較安全
+    if (full && !full.values[rowIndex - 1]) kidsFullSheetCache.delete(sheetId);
   }
 }
 

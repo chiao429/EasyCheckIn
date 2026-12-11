@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
         const start = Date.now();
         try {
           const result = await withKidsSheetWrite(`${sheetId}:${sheetTitle}`,
-            () => checkInKids(sheetId, identifier, rowIndex, sheetTitle));
+            () => checkInKids(sheetId, identifier, rowIndex, sheetTitle), [rowIndex]);
           return { status: 200, success: result.success, arrival: result.data?.到達時間, ms: Date.now() - start };
         } catch (error) {
           const code = (error as { code?: number; response?: { status?: number } } | null)?.response?.status

@@ -1,7 +1,7 @@
 import { KidsSheetBusyError, withKidsSheetWrite } from '@/lib/kids-checkin-redis';
 import { KidsCheckInPendingError } from '@/lib/google-sheets';
 import { NextRequest, NextResponse } from 'next/server';
-import { checkInKidsRows, isGoogleRateLimitError, logManagerAction } from '@/lib/google-sheets';
+import { checkInKidsRows, isGoogleRateLimitError, logManagerActions } from '@/lib/google-sheets';
 import { resolveRequestedActivity } from '@/lib/year-registry';
 
 // 兒童版：同一家庭一次報到（最多 10 人），每位各寫一筆日誌
@@ -27,45 +27,38 @@ export async function POST(request: NextRequest) {
     }
     const isValid = (t: { rowIndex: number; 姓名: string }) =>
       Number.isInteger(t.rowIndex) && t.rowIndex >= 2 && typeof t.姓名 === 'string';
-    const { checkedIn, markedAbsent, skipped } = await withKidsSheetWrite(sheetId, () => checkInKidsRows(
+    const validTargets = targets.filter(isValid);
+    const validAbsent = (Array.isArray(absentTargets) ? absentTargets : []).filter(isValid);
+    const { checkedIn, markedAbsent, skipped } = await withKidsSheetWrite(
       sheetId,
-      targets.filter(isValid),
-      (Array.isArray(absentTargets) ? absentTargets : []).filter(isValid)
-    ));
+      () => checkInKidsRows(sheetId, validTargets, validAbsent),
+      [...validTargets, ...validAbsent].map((t) => t.rowIndex),
+    );
 
     if (eventId) {
-      for (const c of checkedIn) {
-        try {
-          await logManagerAction({
-            logSheetId,
-            eventId,
-            action: 'manager_checkin',
-            identifier: c.序號 || c.姓名,
-            attendeeName: c.姓名,
-            result: 'SUCCESS',
-            message: checkedIn.length > 1 ? `家庭一起報到（${checkedIn.length} 位）` : '',
-            operator,
-          });
-        } catch (logError) {
-          console.error('Kids batch check-in logging error:', logError);
-        }
-      }
-      for (const a of markedAbsent) {
-        try {
-          await logManagerAction({
-            logSheetId,
-            eventId,
-            action: 'mark_cancelled',
-            identifier: a.序號 || a.姓名,
-            attendeeName: a.姓名,
-            result: 'SUCCESS',
-            message: '同戶一起報到時未勾選',
-            operator,
-          });
-        } catch (logError) {
-          console.error('Kids batch absent logging error:', logError);
-        }
-      }
+      // 同戶的日誌合併成一次寫入（每位一列），節省 Google 寫入配額
+      await logManagerActions([
+        ...checkedIn.map((c) => ({
+          logSheetId,
+          eventId,
+          action: 'manager_checkin' as const,
+          identifier: c.序號 || c.姓名,
+          attendeeName: c.姓名,
+          result: 'SUCCESS' as const,
+          message: checkedIn.length > 1 ? `家庭一起報到（${checkedIn.length} 位）` : '',
+          operator,
+        })),
+        ...markedAbsent.map((a) => ({
+          logSheetId,
+          eventId,
+          action: 'mark_cancelled' as const,
+          identifier: a.序號 || a.姓名,
+          attendeeName: a.姓名,
+          result: 'SUCCESS' as const,
+          message: '同戶一起報到時未勾選',
+          operator,
+        })),
+      ]);
     }
 
     return NextResponse.json({
