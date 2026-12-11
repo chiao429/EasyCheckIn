@@ -1,6 +1,6 @@
 'use client';
 
-import { useActivityWording } from '@/components/useActivityWording';
+import { useActivityInfo } from '@/components/useActivityWording';
 
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -24,7 +24,7 @@ interface Attendee {
 }
 
 export default function ManagerPage() {
-  const wording = useActivityWording();
+  const { wording, name: activityName } = useActivityInfo('同工');
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -370,7 +370,7 @@ export default function ManagerPage() {
       <div className="max-w-2xl mx-auto space-y-6 flex-1">
         <Card className="shadow-md">
           <CardHeader>
-            <CardTitle className="text-2xl">Manager（現場工作人員工具）</CardTitle>
+            <CardTitle className="text-2xl">Manager（現場工作人員工具）{activityName && <span className="ml-2">{activityName}</span>}</CardTitle>
             <CardDescription>
               {wording("\n              給現場工作人員使用的簡易控管介面，用來協助查詢與調整簽到狀態。\n            ")}</CardDescription>
           </CardHeader>

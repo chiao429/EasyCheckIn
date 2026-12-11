@@ -1,6 +1,6 @@
 'use client';
 
-import { useActivityWording } from '@/components/useActivityWording';
+import { useActivityInfo } from '@/components/useActivityWording';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -44,7 +44,7 @@ const toMinutes = (hhmm: string) => {
 };
 
 export default function KidsSquadPage() {
-  const wording = useActivityWording();
+  const { wording, name: activityName } = useActivityInfo();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -293,7 +293,10 @@ export default function KidsSquadPage() {
 
   const shell = (children: React.ReactNode) => (
     <div className="flex min-h-screen flex-col craft-field p-3 sm:p-4 md:p-8">
-      <div className="mx-auto w-full min-w-0 max-w-2xl flex-1 space-y-4">{children}</div>
+      <div className="mx-auto w-full min-w-0 max-w-2xl flex-1 space-y-4">
+        {activityName && <p className="px-1 text-sm font-semibold text-slate-700">{activityName}</p>}
+        {children}
+      </div>
       <SiteFooter />
       {popup && <CheckInResultDialog people={popup} onClose={closePopup} />}
     </div>

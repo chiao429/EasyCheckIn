@@ -1,6 +1,6 @@
 'use client';
 
-import { useActivityWording } from '@/components/useActivityWording';
+import { useActivityInfo } from '@/components/useActivityWording';
 
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
@@ -20,7 +20,7 @@ interface Attendee {
 }
 
 export default function KidsCheckPage() {
-  const wording = useActivityWording();
+  const { wording, name: activityName } = useActivityInfo();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -373,7 +373,7 @@ export default function KidsCheckPage() {
       <div className="max-w-7xl mx-auto space-y-6 flex-1">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-slate-900">現場工作主責人員</h1>
+            <h1 className="text-2xl md:text-3xl font-bold text-slate-900">現場工作主責人員{activityName && <span className="ml-2">{activityName}</span>}</h1>
             <p className="text-sm text-slate-600 mt-1">活動 ID: {eventId}</p>
           </div>
           <div className="flex flex-wrap gap-2 justify-end">

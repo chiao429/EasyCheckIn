@@ -1,6 +1,6 @@
 'use client';
 
-import { useActivityWording } from '@/components/useActivityWording';
+import { useActivityInfo } from '@/components/useActivityWording';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -40,7 +40,7 @@ interface SquadScheduleItem {
 type SquadScheduleMap = Record<string, SquadScheduleItem[]>;
 
 export default function KidsManagerPage() {
-  const wording = useActivityWording();
+  const { wording, name: activityName } = useActivityInfo();
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -617,7 +617,7 @@ export default function KidsManagerPage() {
       <div className="w-full max-w-2xl mx-auto space-y-6 flex-1 min-w-0">
         <Card className="shadow-md">
           <CardHeader className="px-4 sm:px-6">
-            <CardTitle className="text-xl sm:text-2xl">兒童 Manager（現場工作人員工具）</CardTitle>
+            <CardTitle className="text-xl sm:text-2xl">兒童 Manager（現場工作人員工具）{activityName && <span className="ml-2">{activityName}</span>}</CardTitle>
             <CardDescription>
               {wording("\n              給現場工作人員使用的兒童報到介面，用來協助快速查詢與報到。\n              ")}<br />
               <span className="text-amber-600 font-medium">第一次查詢會比較久，請稍等。</span>

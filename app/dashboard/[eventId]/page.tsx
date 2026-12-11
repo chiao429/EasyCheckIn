@@ -1,6 +1,6 @@
 'use client';
 
-import { useActivityWording } from '@/components/useActivityWording';
+import { useActivityInfo } from '@/components/useActivityWording';
 
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -24,7 +24,7 @@ interface Attendee {
 }
 
 export default function DashboardPage() {
-  const wording = useActivityWording();
+  const { wording, name: activityName } = useActivityInfo('同工');
   const params = useParams();
   const eventId = params.eventId as string;
   const searchParams = useSearchParams();
@@ -436,7 +436,7 @@ export default function DashboardPage() {
       <div className="max-w-6xl mx-auto space-y-6 flex-1">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
-            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-stone-950">{wording("出席狀況儀表板")}</h1>
+            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-stone-950">{wording("出席狀況儀表板")}{activityName && <span className="ml-2">{activityName}</span>}</h1>
             <p className="text-sm text-stone-700 mt-1">{wording("即時出席概況畫面")}</p>
           </div>
           <div className="flex flex-col items-end gap-2">
