@@ -23,6 +23,7 @@ import {
   EyeOff,
   Loader2,
   ArrowLeft,
+  ScrollText,
 } from 'lucide-react';
 
 const ADMIN_SESSION_KEY = 'easycheckin_admin_session';
@@ -752,6 +753,12 @@ export default function AdminPage() {
                 </Button>
               </a>
             )}
+            <Link href={`/admin/${encodeURIComponent(eventId)}/logs${searchParams.toString() ? `?${searchParams.toString()}` : ''}`}>
+              <Button variant="outline" className="whitespace-nowrap">
+                <ScrollText className="w-4 h-4 mr-2" />
+                操作日誌
+              </Button>
+            </Link>
             {!activitySheetUrl && !logSheetUrl && (
               <Button variant="outline" disabled className="whitespace-nowrap opacity-70">
                 試算表連結未設定
