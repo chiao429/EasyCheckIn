@@ -43,7 +43,7 @@ export function AttendeeImport({ eventId, configId, version, onCleared }: Props)
       const response = await fetch('/api/admin/import-attendees', { method: 'POST', body: form });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || '匯入失敗');
-      setMessage(`成功匯入 ${result.importedCount} 筆，重新整理頁面以載入名單。`);
+      setMessage(`成功匯入 ${result.importedCount} 筆${result.cancelledCount ? `（其中 ${result.cancelledCount} 筆已取消，標記為不會出席）` : ''}，重新整理頁面以載入名單。`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '匯入失敗');
     } finally {

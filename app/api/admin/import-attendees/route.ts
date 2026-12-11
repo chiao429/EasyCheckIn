@@ -12,6 +12,13 @@ export const runtime = 'nodejs';
 const kidsHeaders = ['所屬小隊', '報名序號', '兒童姓名', ...Array.from({ length: 14 }, (_, i) => `自訂欄位${i + 1}`)];
 const staffExtraHeaders = ['行前會出席', '報到', '闖關', '移動', '聚會', '回家'];
 
+// 兒童版：第一欄「是否取消」。標題含「取消」才視為取消欄，舊版範本（第一欄是項次／所屬小隊）照常匯入。
+const KIDS_CANCEL_HEADER = '是否取消';
+const CANCEL_VALUES = new Set(['取消', '已取消', '是', 'Y', 'YES', 'V', '✓', '✔', 'TRUE', 'CANCELLED']);
+function isCancelledValue(value: string) {
+  return CANCEL_VALUES.has(value.trim().toUpperCase());
+}
+
 function formatContactPhone(value: string) {
   let digits = value.replace(/\D/g, '');
   if (digits.length === 9) digits = `0${digits}`;
@@ -28,11 +35,11 @@ export async function GET(request: NextRequest) {
   if (configId && !match) return NextResponse.json({ message: '找不到對應活動' }, { status: 404 });
   const eventType = match?.event.eventType;
   const bytes = eventType === '所有同工' ? createXlsxTemplate(allStaffHeaders)
-    : eventType === '兒童聖誕午會' ? createXlsxTemplate(christmasHeaders)
-    : eventType === '其他' ? createXlsxTemplate(version === '同工' ? ['序號', '姓名'] : ['報名序號', '兒童姓名'])
+    : eventType === '兒童聖誕午會' ? createXlsxTemplate([KIDS_CANCEL_HEADER, ...christmasHeaders])
+    : eventType === '其他' ? createXlsxTemplate(version === '同工' ? ['序號', '姓名'] : [KIDS_CANCEL_HEADER, '報名序號', '兒童姓名'])
     : version === '同工'
     ? await readFile(join(process.cwd(), 'public/templates/staff-briefing-checkin-template.xlsx'))
-    : createXlsxTemplate(kidsHeaders);
+    : createXlsxTemplate([KIDS_CANCEL_HEADER, ...kidsHeaders]);
   return new NextResponse(new Uint8Array(bytes), {
     headers: {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -114,16 +121,17 @@ export async function POST(request: NextRequest) {
     const staff = version === '同工';
     const flexible = eventType === '其他';
     const named = (names: string[]) => names.map(indexOf).find((i) => i >= 0) ?? -1;
+    const cancelIndex = !staff && header[0]?.includes('取消') ? 0 : -1;
     const serialIndex = named(staff || flexible ? ['序號', '報名序號', '項次'] : ['報名序號']);
     const namedIndex = named(staff || flexible ? ['姓名', '兒童姓名'] : ['兒童姓名']);
-    const nameIndex = namedIndex >= 0 || !flexible ? namedIndex : header.findIndex((label, i) => !!label && i !== serialIndex);
+    const nameIndex = namedIndex >= 0 || !flexible ? namedIndex : header.findIndex((label, i) => !!label && i !== serialIndex && i !== cancelIndex);
     if (nameIndex < 0 || (!flexible && serialIndex < 0)) return NextResponse.json({ success: false, message: 'XLSX 缺少序號或姓名欄位' }, { status: 400 });
     if (eventType === '兒童聖誕午會' || eventType === '所有同工') {
       const missing = (staff ? allStaffHeaders : christmasHeaders).filter((label) => indexOf(label) < 0);
       if (missing.length) return NextResponse.json({ success: false, message: `範本缺少欄位：${missing.join('、')}` }, { status: 400 });
     }
     const staffDetails = ['性別', '所屬小組', '聯絡組', '聯絡電話', '其他'];
-    const namedDetails = header.filter((label, i) => label && i !== serialIndex && (i !== nameIndex || namedIndex < 0));
+    const namedDetails = header.filter((label, i) => label && i !== serialIndex && i !== cancelIndex && (i !== nameIndex || namedIndex < 0));
     const staffExtras = flexible ? namedDetails.filter((label) => !staffDetails.includes(label))
       : eventType === '所有同工' ? allStaffHeaders.filter((label) => label !== '項次' && label !== '姓名' && !staffDetails.includes(label))
       : staffExtraHeaders.filter((label) => indexOf(label) >= 0);
@@ -141,6 +149,7 @@ export async function POST(request: NextRequest) {
       : ['已到', '到達時間', kidsThird, flexible && !header.includes('所屬小隊') ? '' : '所屬小隊', '報名序號', '兒童姓名', ...kidsSlots, '是否已聯繫', ...kidsOverflow];
 
     const seen = new Set<string>();
+    let cancelledCount = 0;
     const data = rows.slice(1).map((item, rowIndex) => {
       const get = (column: string) => { const i = indexOf(column); return i < 0 ? '' : String(item[i] || '').trim(); };
       const serial = serialIndex < 0 ? String(rowIndex + 1) : String(item[serialIndex] || '').trim();
@@ -159,7 +168,10 @@ export async function POST(request: NextRequest) {
         const other = flexible || eventType === '所有同工' ? get('其他') : get('其他') || get('崗位');
         return [serial, name, '', 'FALSE', get('性別'), get('所屬小組'), get('聯絡組'), detail('聯絡電話'), other, ...staffExtras.map(detail)];
       }
-      return ['FALSE', '', kidsThird ? get(kidsThird) : '', get('所屬小隊'), serial, name, ...kidsSlots.map(detail), '', ...kidsOverflow.map(detail)];
+      // 第一欄標記取消 → 直接匯入為「不會出席」（與 mark-cancelled 相同：A=CANCELLED）
+      const cancelled = cancelIndex >= 0 && isCancelledValue(String(item[cancelIndex] || ''));
+      if (cancelled) cancelledCount++;
+      return [cancelled ? 'CANCELLED' : 'FALSE', '', kidsThird ? get(kidsThird) : '', get('所屬小隊'), serial, name, ...kidsSlots.map(detail), '', ...kidsOverflow.map(detail)];
     });
     const sheets = getGoogleSheetsClient();
     const existing = await sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: 'A1:Z', valueRenderOption: 'FORMULA' });
@@ -186,8 +198,8 @@ export async function POST(request: NextRequest) {
       },
     });
     if (version === '兒童') invalidateKidsCache(sheetId);
-    await logManagerAction({ eventId, logSheetId, action: 'import_attendees', identifier: String(seen.size), result: 'SUCCESS', message: `匯入 ${seen.size} 筆名單`, operator: 'Admin後台' });
-    return NextResponse.json({ success: true, importedCount: seen.size });
+    await logManagerAction({ eventId, logSheetId, action: 'import_attendees', identifier: String(seen.size), result: 'SUCCESS', message: `匯入 ${seen.size} 筆名單${cancelledCount ? `（${cancelledCount} 筆取消，標記為不會出席）` : ''}`, operator: 'Admin後台' });
+    return NextResponse.json({ success: true, importedCount: seen.size, cancelledCount });
   } catch (error) {
     const message = error instanceof Error ? error.message : '匯入失敗';
     return NextResponse.json({ success: false, message }, { status: 500 });
