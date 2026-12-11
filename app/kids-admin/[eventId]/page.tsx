@@ -1,5 +1,6 @@
 'use client';
 
+import { filterAttendees } from '@/lib/attendee-search';
 import { useActivityInfo } from '@/components/useActivityWording';
 import { householdContactCovers } from '@/lib/kids-household';
 
@@ -10,8 +11,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SiteFooter } from '@/components/SiteFooter';
+import { useHouseholdCancel } from '@/components/HouseholdCancel';
 import { AttendeeImport } from '@/components/admin/AttendeeImport';
-import { Users, UserCheck, UserX, Search, RefreshCw, Download, Lock, Eye, EyeOff, Loader2, ArrowLeft } from 'lucide-react';
+import { AdminSearchBox } from '@/components/admin/AdminSearchBox';
+import { Users, UserCheck, UserX, RefreshCw, Download, Lock, Eye, EyeOff, Loader2, ArrowLeft, ScrollText } from 'lucide-react';
 
 const KIDS_ADMIN_SESSION_KEY = 'easycheckin_kids_admin_session';
 const ADMIN_SESSION_DURATION_MS = 15 * 60 * 1000;
@@ -41,11 +44,10 @@ export default function KidsAdminPage() {
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [enteringAdmin, setEnteringAdmin] = useState(false);
   const [activeTab, setActiveTab] = useState<
-    'all' | 'checked' | 'unchecked' | 'cancelled' | 'search'
+    'all' | 'checked' | 'unchecked' | 'cancelled'
   >('all');
   const [attendees, setAttendees] = useState<Attendee[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<Attendee[]>([]);
   const [loading, setLoading] = useState(false);
   const [stats, setStats] = useState({
     total: 0,
@@ -72,6 +74,7 @@ export default function KidsAdminPage() {
   const [logSheetUrl, setLogSheetUrl] = useState<string | null>(null);
 
   const effectiveSheetId = sheetFromQuery || process.env.GOOGLE_SHEET_ID || eventId;
+  const householdCancel = useHouseholdCancel({ configId, sheetId: effectiveSheetId, eventId, operator: 'KidsAdmin後台' });
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -139,29 +142,6 @@ export default function KidsAdminPage() {
     }
   };
 
-  const handleSearch = async () => {
-    if (!searchQuery.trim()) return;
-
-    setLoading(true);
-    try {
-      const response = await fetch(
-        `/api/kids/search?sheetId=${encodeURIComponent(
-          effectiveSheetId
-        )}&query=${encodeURIComponent(searchQuery)}&eventId=${encodeURIComponent(eventId)}${configId ? '&configId=' + encodeURIComponent(configId) : ''}`
-      );
-      const data = await response.json();
-
-      if (data.success) {
-        setSearchResults(data.data || []);
-        setCurrentPage(1);
-      }
-    } catch (error) {
-      console.error('Kids admin: error searching:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const updateStats = (data: Attendee[]) => {
     const checked = data.filter((a) => a.已到 === 'TRUE').length;
     const cancelled = data.filter((a) => a.已到 === 'CANCELLED').length;
@@ -190,6 +170,19 @@ export default function KidsAdminPage() {
     const identifier = attendee.序號 || attendee.姓名;
     if (!identifier) return;
     setRowActionLoading(identifier + '-cancel');
+    // 同一戶還有其他已報到的孩子：先列出來讓同工勾選一起取消
+    if (attendee.已到 === 'TRUE') {
+      const opened = await householdCancel.open(attendee, (msg, success) => {
+        if (!success) window.alert(msg);
+        const backendFilter: 'all' | 'checked' | 'unchecked' =
+          activeTab === 'checked' ? 'checked' : activeTab === 'unchecked' ? 'unchecked' : 'all';
+        fetchAttendees(backendFilter);
+      });
+      if (opened) {
+        setRowActionLoading(null);
+        return;
+      }
+    }
     try {
       const response = await fetch('/api/kids/manager/cancel-checkin', {
         method: 'POST',
@@ -278,7 +271,6 @@ export default function KidsAdminPage() {
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || '標記為已聯繫失敗');
       await fetchAttendees('all');
-      if (activeTab === 'search') await handleSearch();
     } catch (error) {
       setContactError(error instanceof Error ? error.message : '標記為已聯繫失敗');
     } finally {
@@ -287,7 +279,7 @@ export default function KidsAdminPage() {
   };
 
   const handleTabChange = (
-    tab: 'all' | 'checked' | 'unchecked' | 'cancelled' | 'search'
+    tab: 'all' | 'checked' | 'unchecked' | 'cancelled'
   ) => {
     setActiveTab(tab);
     setCurrentPage(1);
@@ -296,7 +288,7 @@ export default function KidsAdminPage() {
 
   const exportToCSV = () => {
     const header = ['報名序號', '兒童姓名', '到達時間', '已到'];
-    const dataSource = activeTab === 'search' ? searchResults : attendees;
+    const dataSource = attendees;
     const rows = dataSource.map((a) => [a.序號, a.姓名, a.到達時間, a.已到]);
 
     const csvContent = [header, ...rows]
@@ -536,6 +528,12 @@ export default function KidsAdminPage() {
                 </Button>
               </a>
             )}
+            <Link href={`/kids-admin/${encodeURIComponent(eventId)}/logs${searchParams.toString() ? `?${searchParams.toString()}` : ''}`}>
+              <Button variant="outline" className="whitespace-nowrap">
+                <ScrollText className="w-4 h-4 mr-2" />
+                操作日誌
+              </Button>
+            </Link>
             {!activitySheetUrl && !logSheetUrl && (
               <Button variant="outline" disabled className="whitespace-nowrap opacity-70">
                 試算表連結未設定
@@ -557,7 +555,7 @@ export default function KidsAdminPage() {
         </div>
 
         <AttendeeImport eventId={eventId} configId={configId} version="兒童" onCleared={() => {
-          setSearchResults([]);
+          setSearchQuery('');
           void fetchAttendees('all');
         }} />
 
@@ -652,32 +650,15 @@ export default function KidsAdminPage() {
         </div>
 
         <Card>
-          {activeTab !== 'search' && (
-            <CardHeader>
-              <div className="flex items-center justify-end">
-                <Button variant="outline" onClick={() => handleTabChange('search')}>
-                  <Search className="w-4 h-4 mr-2" />
-                  搜尋
-                </Button>
-              </div>
-            </CardHeader>
-          )}
+          <CardHeader>
+            <AdminSearchBox
+              value={searchQuery}
+              onChange={(v) => { setSearchQuery(v); setCurrentPage(1); }}
+              placeholder="搜尋報名序號、兒童姓名、戶號、家長電話…"
+            />
+          </CardHeader>
 
           <CardContent>
-            {activeTab === 'search' && (
-              <div className="mt-4 mb-6 flex gap-2">
-                <Input
-                  placeholder="搜尋報名序號或兒童姓名..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                />
-                <Button onClick={handleSearch} disabled={loading}>
-                  <Search className="w-4 h-4 mr-2" />
-                  搜尋
-                </Button>
-              </div>
-            )}
 
             {loading ? (
               <div className="text-center py-12">
@@ -688,9 +669,7 @@ export default function KidsAdminPage() {
               <div className="overflow-x-auto">
                 {(() => {
                   let dataSource: Attendee[] = [];
-                  if (activeTab === 'search') {
-                    dataSource = searchResults;
-                  } else if (activeTab === 'cancelled') {
+                  if (activeTab === 'cancelled') {
                     dataSource = attendees.filter((a) => a.已到 === 'CANCELLED');
                   } else if (activeTab === 'checked') {
                     dataSource = attendees.filter((a) => a.已到 === 'TRUE');
@@ -701,6 +680,7 @@ export default function KidsAdminPage() {
                   } else {
                     dataSource = attendees;
                   }
+                  dataSource = filterAttendees(dataSource, searchQuery);
 
                   const detailsBySerial = new Map(attendees.map((a) => [a.序號, a.詳細欄位]));
                   const detailHeaders = attendees.find((a) => a.詳細欄位?.length)?.詳細欄位?.map((f) => f.標題) || [];
@@ -713,6 +693,9 @@ export default function KidsAdminPage() {
 
                   return (
                     <>
+                      {searchQuery.trim() && (
+                        <p className="mb-2 text-xs text-slate-500">搜尋「{searchQuery.trim()}」：符合 {totalItems} 筆</p>
+                      )}
                       {contactError && <p role="alert" className="mb-2 text-sm text-red-700">{contactError}</p>}
                       <table className="w-full">
                         <thead>
@@ -807,7 +790,7 @@ export default function KidsAdminPage() {
 
                       {totalItems === 0 && (
                         <div className="text-center py-12 text-slate-500">
-                          {activeTab === 'search' ? '沒有搜尋結果' : '目前沒有資料'}
+                          {searchQuery.trim() ? '找不到符合的資料' : '目前沒有資料'}
                         </div>
                       )}
 
@@ -957,6 +940,7 @@ export default function KidsAdminPage() {
           </CardContent>
         </Card>
       </div>
+      {householdCancel.dialog}
       <SiteFooter />
     </div>
   );

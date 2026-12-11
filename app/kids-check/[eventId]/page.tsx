@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SiteFooter } from '@/components/SiteFooter';
+import { useHouseholdCancel } from '@/components/HouseholdCancel';
 import { Users, UserCheck, UserX, Search, RefreshCw, Download } from 'lucide-react';
 
 interface Attendee {
@@ -56,6 +57,7 @@ export default function KidsCheckPage() {
   const [tableFilter, setTableFilter] = useState('');
 
   const effectiveSheetId = sheetFromQuery || process.env.GOOGLE_SHEET_ID || eventId;
+  const householdCancel = useHouseholdCancel({ configId, sheetId: effectiveSheetId, eventId, operator: 'KidsCheck工作人員' });
 
   useEffect(() => {
     (async () => {
@@ -189,6 +191,17 @@ export default function KidsCheckPage() {
     const identifier = attendee.序號 || attendee.姓名;
     if (!identifier) return;
     setRowActionLoading(identifier + '-cancel');
+    // 同一戶還有其他已報到的孩子：先列出來讓同工勾選一起取消
+    if (attendee.已到 === 'TRUE') {
+      const opened = await householdCancel.open(attendee, (msg, success) => {
+        if (!success) window.alert(msg);
+        fetchAttendees('all');
+      });
+      if (opened) {
+        setRowActionLoading(null);
+        return;
+      }
+    }
     try {
       const response = await fetch('/api/kids/manager/cancel-checkin', {
         method: 'POST',
@@ -807,6 +820,7 @@ export default function KidsCheckPage() {
           </CardContent>
         </Card>
       </div>
+      {householdCancel.dialog}
       <SiteFooter />
     </div>
   );

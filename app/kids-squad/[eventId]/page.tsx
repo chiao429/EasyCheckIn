@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SiteFooter } from '@/components/SiteFooter';
+import { useHouseholdCancel } from '@/components/HouseholdCancel';
 import { CheckInResultDialog, type CheckInInfo } from '@/components/CheckInDialogs';
 import { Ban, MapPin, Phone, RefreshCw, UserCheck, UserX, Users } from 'lucide-react';
 
@@ -266,6 +267,7 @@ export default function KidsSquadPage() {
   };
 
   const operator = `小隊長 ${leader}`;
+  const householdCancel = useHouseholdCancel({ configId, sheetId, eventId, operator });
 
   const post = async (url: string, body: Record<string, unknown>) => {
     const response = await fetch(url, {
@@ -290,6 +292,14 @@ export default function KidsSquadPage() {
           setPopup([{ 序號: kid.序號, 姓名: kid.姓名, 到達時間: data.data?.到達時間 || '', 詳細欄位: kid.詳細欄位 }]);
         }
       } else if (action === 'cancel' || action === 'restore') {
+        if (action === 'cancel' && kid.已到 === 'TRUE') {
+          // 同一戶還有其他已報到的孩子（可能在別的小隊）：先列出來讓小隊長勾選一起取消
+          const opened = await householdCancel.open(kid, async (msg) => {
+            setMessage(msg);
+            await load(true);
+          });
+          if (opened) return;
+        }
         if (action === 'cancel' && !window.confirm(wording(`確定取消 ${kid.姓名} 的報到？`))) return;
         const data = await post('/api/kids/manager/cancel-checkin', { identifier, attendeeName: kid.姓名 });
         setMessage(data.success ? wording(`✅ ${kid.姓名} 已恢復為未報到`) : `❌ ${data.message || '操作失敗'}`);
@@ -379,6 +389,7 @@ export default function KidsSquadPage() {
         {children}
       </div>
       <SiteFooter />
+      {householdCancel.dialog}
       {popup && <CheckInResultDialog people={popup} onClose={closePopup} />}
     </div>
   );
