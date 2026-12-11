@@ -382,28 +382,100 @@ export async function resolveYearEvent(eventId: string, configId?: string, legac
   return matches.length === 1 ? { ...matches[0], registryId } : null;
 }
 
+// ───────── 活動通行證（簽章 cookie） ─────────
+// 搜尋／報到等 API 只帶 eventId + configId/sheetId，伺服器必須確認它們真的對應到已發布的活動，
+// 原本每次請求都要依序讀 Drive → 年度登記表 → 活動設定表，才能開始讀名單。
+// 改為：第一次解析成功後，把結果（名單試算表 ID 等）用 HMAC 簽章存進 HttpOnly cookie。
+// 之後同一台裝置的請求只要驗章（純本機運算，0 次 Google API），就直接讀名單；
+// 不受 Vercel 多個 serverless instance 影響。偽造或改過的 cookie 驗章失敗，會回到完整解析。
+type ResolvedActivity = {
+  sheetId: string; version: string; logSheetId: string | null; acceptsCheckins: boolean; registryId: string;
+};
+const ACTIVITY_PASS_TTL_MS = 30 * 60_000; // 年度設定變更（改綁定、關閉年度報到）最晚 30 分鐘生效
+const ACTIVITY_PASS_PREFIX = 'ec_act_';
+
+function activityPassSecret() {
+  const secret = sessionSecret();
+  return secret ? `activity-pass:${secret}` : '';
+}
+
+function activityPassName(key: string) {
+  return ACTIVITY_PASS_PREFIX + createHash('sha256').update(key).digest('hex').slice(0, 16);
+}
+
+async function readActivityPass(key: string): Promise<ResolvedActivity | null> {
+  const secret = activityPassSecret();
+  if (!secret) return null;
+  try {
+    const token = (await cookies()).get(activityPassName(key))?.value || '';
+    const [payload, signature] = token.split('.');
+    if (!payload || !signature) return null;
+    const expected = Buffer.from(createHmac('sha256', secret).update(payload).digest('base64url'));
+    const actual = Buffer.from(signature);
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (data.k !== key || typeof data.exp !== 'number' || data.exp < Date.now()) return null;
+    return data.v as ResolvedActivity;
+  } catch {
+    return null;
+  }
+}
+
+async function writeActivityPass(key: string, value: ResolvedActivity) {
+  const secret = activityPassSecret();
+  if (!secret) return;
+  const payload = Buffer.from(JSON.stringify({ k: key, v: value, exp: Date.now() + ACTIVITY_PASS_TTL_MS })).toString('base64url');
+  const signature = createHmac('sha256', secret).update(payload).digest('base64url');
+  try {
+    (await cookies()).set(activityPassName(key), `${payload}.${signature}`, {
+      httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/api',
+      maxAge: ACTIVITY_PASS_TTL_MS / 1000,
+    });
+  } catch {
+    // 不是在 Route Handler 中（例如 Server Component）時無法寫 cookie，略過即可
+  }
+}
+
+async function resolveActivityForRequest(eventId: string, configId: string, sheetId: string): Promise<ResolvedActivity | null> {
+  const key = `${eventId}\n${configId}\n${sheetId}`;
+  const fromPass = await readActivityPass(key);
+  if (fromPass) return fromPass;
+  // 沒有通行證：完整解析一次（同一 instance 內 60 秒快取、並行請求共用），成功後發通行證
+  const match = await memo(
+    `event:${key}`,
+    EVENT_LOOKUP_TTL_MS,
+    () => resolveYearEvent(eventId, configId || undefined, sheetId || undefined),
+    (value) => value !== null,
+  );
+  if (!match) return null;
+  const resolved: ResolvedActivity = {
+    sheetId: match.event.sheetId,
+    version: match.event.version,
+    logSheetId: match.event.logSheetId ?? null,
+    acceptsCheckins: match.config.acceptsCheckins,
+    registryId: match.registryId,
+  };
+  await writeActivityPass(key, resolved);
+  return resolved;
+}
+
 export async function resolveRequestedActivity(
   eventId: string | null, sheetId: string | null, configId?: string | null, checkin = false,
 ) {
   if (!registryConfigured()) return { sheetId, logSheetId: undefined };
-  // 查詢／報到熱路徑：用快取避免每次請求都重讀年度設定
-  const match = eventId && (configId || sheetId)
-    ? await memo(
-      `event:${eventId}:${configId || ''}:${sheetId || ''}`,
-      EVENT_LOOKUP_TTL_MS,
-      () => resolveYearEvent(eventId, configId || undefined, sheetId || undefined),
-      (value) => value !== null,
-    )
+  const activity = eventId && (configId || sheetId)
+    ? await resolveActivityForRequest(eventId, configId || '', sheetId || '')
     : null;
-  const state = checkin && match
-    ? (await memo(`states:${match.registryId}`, ACTIVITY_STATE_TTL_MS, () => readActivityStates(match.registryId)))
-      .get(`${eventId}:${match.event.sheetId}`) || 'open'
+  // 只有寫入報到時才需要確認「報到開放／關閉」（管理者隨時可能關閉），10 秒快取
+  const state = checkin && activity
+    ? (await memo(`states:${activity.registryId}`, ACTIVITY_STATE_TTL_MS, () => readActivityStates(activity.registryId)))
+      .get(`${eventId}:${activity.sheetId}`) || 'open'
     : 'open';
   return {
-    sheetId: match && (!checkin || (match.config.acceptsCheckins && state === 'open')) ? match.event.sheetId : null,
-    version: match?.event.version,
-    checkinClosed: Boolean(checkin && match && (!match.config.acceptsCheckins || state !== 'open')),
-    logSheetId: match?.event.logSheetId ?? null,
+    sheetId: activity && (!checkin || (activity.acceptsCheckins && state === 'open')) ? activity.sheetId : null,
+    version: activity?.version,
+    checkinClosed: Boolean(checkin && activity && (!activity.acceptsCheckins || state !== 'open')),
+    logSheetId: activity?.logSheetId ?? null,
   };
 }
 
