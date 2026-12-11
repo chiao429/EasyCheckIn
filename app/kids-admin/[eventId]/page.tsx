@@ -499,7 +499,9 @@ export default function KidsAdminPage() {
               <ArrowLeft className="h-4 w-4" />
               返回活動列表
             </Link>
-            <h1 className="text-3xl font-bold text-slate-900">兒童活動管理後台{activityName && <span className="ml-2">{activityName}</span>}</h1>
+            {/* 活動名稱：與小隊長頁相同，標題上方獨立一行小字 */}
+            {activityName && <p className="mb-1 text-sm font-semibold text-slate-700">{activityName}</p>}
+            <h1 className="text-3xl font-bold text-slate-900">兒童活動管理後台</h1>
             <p className="text-slate-600 mt-1">活動 ID: {eventId}</p>
             <p className="text-xs text-slate-500 mt-2">{wording("後台僅供檢視，無法進行簽到、標記晚到、聯繫等操作")}</p>
           </div>
