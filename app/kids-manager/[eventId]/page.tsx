@@ -688,98 +688,14 @@ export default function KidsManagerPage() {
                 </div>
 
                 <div id="kids-manager-tab-panel" role="tabpanel" aria-labelledby={`kids-manager-tab-${activeTab}`} className="space-y-4">
-                  {/* 3. 搜尋：輸入框在上，數字鍵盤在下 */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="text-sm font-medium" htmlFor="kids-manager-search">搜尋序號或兒童姓名</label>
-                      <Button type="button" variant="outline" size="sm" onClick={toggleKeypad} aria-expanded={showKeypad}>
-                        <Keyboard className="w-4 h-4 mr-1" />
-                        {showKeypad ? '收起鍵盤' : '數字鍵盤'}
-                      </Button>
-                    </div>
-                    <div className="flex gap-2">
-                      <Input
-                        id="kids-manager-search"
-                        ref={searchInputRef}
-                        placeholder="請輸入報名序號或姓名"
-                        value={keyword}
-                        onChange={(e) => setKeyword(e.target.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                      />
-                      {!showKeypad && (
-                        <Button onClick={handleSearch} disabled={loading} className="shrink-0">
-                          <Search className="w-4 h-4 mr-1" />
-                          {loading ? '搜尋中...' : '搜尋'}
-                        </Button>
-                      )}
-                      <Button
-                        variant="outline"
-                        className="shrink-0"
-                        onClick={() => {
-                          resetSearch();
-                          setMessage(null);
-                        }}
-                        disabled={loading || actionLoading}
-                      >
-                        <Eraser className="w-4 h-4 mr-1" />
-                        清空
-                      </Button>
-                    </div>
-                    {showKeypad && (
-                      <div className="grid grid-cols-3 gap-2 w-full max-w-xs mx-auto pt-1" aria-label="數字鍵盤">
-                        {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
-                          <Button
-                            key={d}
-                            type="button"
-                            variant="outline"
-                            className="h-14 text-2xl font-semibold"
-                            onClick={() => setKeyword((k) => k + d)}
-                          >
-                            {d}
-                          </Button>
-                        ))}
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="h-14"
-                          aria-label="刪除一個字"
-                          onClick={() => setKeyword((k) => k.slice(0, -1))}
-                        >
-                          <Delete className="w-6 h-6" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="h-14 text-2xl font-semibold"
-                          onClick={() => setKeyword((k) => k + '0')}
-                        >
-                          0
-                        </Button>
-                        <Button
-                          type="button"
-                          className="h-14 text-lg font-semibold"
-                          disabled={loading || !keyword.trim()}
-                          onClick={handleSearch}
-                        >
-                          <Search className="w-5 h-5 mr-1" />
-                          {loading ? '搜尋中' : '搜尋'}
-                        </Button>
-                      </div>
-                    )}
-                    <div className="text-xs text-slate-600 space-y-0.5 pl-1">
-                      <p>• 請輸入完整序號，未滿 100 可省略前導零（如 010 可輸入 10）</p>
-                      <p>• 姓名支援輸入關鍵字查詢</p>
-                    </div>
-                  </div>
-
-                  {/* 4. 回饋訊息：放在結果上方，依成功／失敗上色 */}
+                  {/* 3. 回饋訊息：依成功／失敗上色 */}
                   {message && (
                     <div role="status" className={`rounded-md border px-3 py-2 text-sm font-medium whitespace-pre-line ${messageClass}`}>
                       {wording(message)}
                     </div>
                   )}
 
-                  {/* 5. 多筆結果在上，選中的卡片在下 */}
+                  {/* 4. 搜尋結果放在搜尋框上方：多筆清單在上，選中的卡片在下 */}
                   {results.length > 1 && (
                     <div className="space-y-2">
                       <p className="text-xs text-slate-600">找到多筆結果，請選擇其中一筆：</p>
@@ -990,6 +906,90 @@ export default function KidsManagerPage() {
                     </div>
                   )}
 
+
+                  {/* 5. 搜尋：放在結果下方；輸入框在上，數字鍵盤在下 */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-sm font-medium" htmlFor="kids-manager-search">搜尋序號或兒童姓名</label>
+                      <Button type="button" variant="outline" size="sm" onClick={toggleKeypad} aria-expanded={showKeypad}>
+                        <Keyboard className="w-4 h-4 mr-1" />
+                        {showKeypad ? '收起鍵盤' : '數字鍵盤'}
+                      </Button>
+                    </div>
+                    <div className="flex gap-2">
+                      <Input
+                        id="kids-manager-search"
+                        ref={searchInputRef}
+                        placeholder="請輸入報名序號或姓名"
+                        value={keyword}
+                        onChange={(e) => setKeyword(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                      />
+                      {!showKeypad && (
+                        <Button onClick={handleSearch} disabled={loading} className="shrink-0 bg-blue-600 text-white hover:bg-blue-700">
+                          <Search className="w-4 h-4 mr-1" />
+                          {loading ? '搜尋中...' : '搜尋'}
+                        </Button>
+                      )}
+                      <Button
+                        variant="outline"
+                        className="shrink-0"
+                        onClick={() => {
+                          resetSearch();
+                          setMessage(null);
+                        }}
+                        disabled={loading || actionLoading}
+                      >
+                        <Eraser className="w-4 h-4 mr-1" />
+                        清空
+                      </Button>
+                    </div>
+                    {showKeypad && (
+                      <div className="grid grid-cols-3 gap-2 w-full max-w-xs mx-auto pt-1" aria-label="數字鍵盤">
+                        {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
+                          <Button
+                            key={d}
+                            type="button"
+                            variant="outline"
+                            className="h-14 text-2xl font-semibold"
+                            onClick={() => setKeyword((k) => k + d)}
+                          >
+                            {d}
+                          </Button>
+                        ))}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-14"
+                          aria-label="刪除一個字"
+                          onClick={() => setKeyword((k) => k.slice(0, -1))}
+                        >
+                          <Delete className="w-6 h-6" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-14 text-2xl font-semibold"
+                          onClick={() => setKeyword((k) => k + '0')}
+                        >
+                          0
+                        </Button>
+                        <Button
+                          type="button"
+                          className="h-14 bg-blue-600 text-lg font-semibold text-white hover:bg-blue-700"
+                          disabled={loading || !keyword.trim()}
+                          onClick={handleSearch}
+                        >
+                          <Search className="w-5 h-5 mr-1" />
+                          {loading ? '搜尋中' : '搜尋'}
+                        </Button>
+                      </div>
+                    )}
+                    <div className="text-xs text-slate-600 space-y-0.5 pl-1">
+                      <p>• 請輸入完整序號，未滿 100 可省略前導零（如 010 可輸入 10）</p>
+                      <p>• 姓名支援輸入關鍵字查詢</p>
+                    </div>
+                  </div>
 
                 {activeTab === 'checkin' && history.length > 0 && (
                   <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50 p-3">
