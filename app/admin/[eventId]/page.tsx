@@ -1,5 +1,6 @@
 'use client';
 
+import { filterAttendees } from '@/lib/attendee-search';
 import { useActivityInfo } from '@/components/useActivityWording';
 
 import { useState, useEffect } from 'react';
@@ -10,11 +11,11 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SiteFooter } from '@/components/SiteFooter';
 import { AttendeeImport } from '@/components/admin/AttendeeImport';
+import { AdminSearchBox } from '@/components/admin/AdminSearchBox';
 import { 
   Users, 
   UserCheck, 
   UserX, 
-  Search, 
   RefreshCw,
   Download,
   Lock,
@@ -62,11 +63,10 @@ export default function AdminPage() {
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [enteringAdmin, setEnteringAdmin] = useState(false);
   const [activeTab, setActiveTab] = useState<
-    'all' | 'checked' | 'unchecked' | 'cancelled' | 'search'
+    'all' | 'checked' | 'unchecked' | 'cancelled'
   >('all');
   const [attendees, setAttendees] = useState<Attendee[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<Attendee[]>([]);
   const [loading, setLoading] = useState(false);
   const [stats, setStats] = useState({ total: 0, checked: 0, cancelled: 0, unchecked: 0 });
   const [testIdentifier, setTestIdentifier] = useState('');
@@ -229,29 +229,6 @@ export default function AdminPage() {
     }
   };
 
-  const handleSearch = async () => {
-    if (!searchQuery.trim()) return;
-    
-    setLoading(true);
-    try {
-      const response = await fetch(
-        `/api/search?sheetId=${sheetFromQuery || process.env.GOOGLE_SHEET_ID || eventId}&query=${encodeURIComponent(
-          searchQuery
-        )}&eventId=${encodeURIComponent(eventId)}${configId ? '&configId=' + encodeURIComponent(configId) : ''}`
-      );
-      const data = await response.json();
-      
-      if (data.success) {
-        setSearchResults(data.data);
-        setCurrentPage(1);
-      }
-    } catch (error) {
-      console.error('Error searching:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const updateStats = (data: Attendee[]) => {
     const checked = data.filter((a) => a.已到 === 'TRUE').length;
     const cancelled = data.filter((a) => a.已到 === 'CANCELLED').length;
@@ -265,7 +242,7 @@ export default function AdminPage() {
   };
 
   const handleTabChange = (
-    tab: 'all' | 'checked' | 'unchecked' | 'cancelled' | 'search'
+    tab: 'all' | 'checked' | 'unchecked' | 'cancelled'
   ) => {
     setActiveTab(tab);
     setCurrentPage(1);
@@ -412,7 +389,7 @@ export default function AdminPage() {
   };
 
   const handleRandomWriteTest = async () => {
-    const dataSource = activeTab === 'search' ? searchResults : attendees;
+    const dataSource = attendees;
     // 只從「尚未簽到、且不是 CANCELLED」的名單中挑選
     const available = dataSource.filter(
       (a) => {
@@ -509,7 +486,7 @@ export default function AdminPage() {
   };
 
   const handleConcurrentTest = async () => {
-    const dataSource = activeTab === 'search' ? searchResults : attendees;
+    const dataSource = attendees;
     // 只從「尚未簽到、且不是 CANCELLED」的名單中挑選
     const available = dataSource.filter(
       (a) => {
@@ -588,7 +565,7 @@ export default function AdminPage() {
   };
 
   const exportToCSV = () => {
-    const data = activeTab === 'search' ? searchResults : attendees;
+    const data = attendees;
 
     // 根據第一筆有詳細欄位的資料動態產生額外欄位標題
     const firstWithDetails = data.find((a) => a.詳細欄位 && a.詳細欄位.length > 0);
@@ -796,7 +773,7 @@ export default function AdminPage() {
         </div>
 
         <AttendeeImport eventId={eventId} configId={configId} version="同工" onCleared={() => {
-          setSearchResults([]);
+          setSearchQuery('');
           void fetchAttendees('all');
         }} />
 
@@ -898,33 +875,16 @@ export default function AdminPage() {
                   />
                   <span>{wording("不會出席（不會來）")}</span>
                 </label>
-                <Button
-                  variant={activeTab === 'search' ? 'default' : 'outline'}
-                  onClick={() => handleTabChange('search')}
-                  className="ml-auto"
-                >
-                  <Search className="w-4 h-4 mr-2" />
-                  搜尋
-                </Button>
               </div>
+              <AdminSearchBox
+                value={searchQuery}
+                onChange={(v) => { setSearchQuery(v); setCurrentPage(1); }}
+                placeholder="搜尋序號、姓名、電話或其他欄位…"
+              />
             </div>
           </CardHeader>
 
           <CardContent>
-            {activeTab === 'search' && (
-              <div className="mb-6 flex gap-2">
-                <Input
-                  placeholder="搜尋序號或姓名..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
-                />
-                <Button onClick={handleSearch} disabled={loading}>
-                  <Search className="w-4 h-4 mr-2" />
-                  搜尋
-                </Button>
-              </div>
-            )}
 
             {loading ? (
               <div className="text-center py-12">
@@ -935,9 +895,7 @@ export default function AdminPage() {
               <div className="overflow-x-auto">
                 {(() => {
                   let dataSource: Attendee[] = [];
-                  if (activeTab === 'search') {
-                    dataSource = searchResults;
-                  } else if (activeTab === 'cancelled') {
+                  if (activeTab === 'cancelled') {
                     dataSource = attendees.filter((a) => a.已到 === 'CANCELLED');
                   } else if (activeTab === 'checked') {
                     dataSource = attendees.filter((a) => a.已到 === 'TRUE');
@@ -948,6 +906,7 @@ export default function AdminPage() {
                   } else {
                     dataSource = attendees;
                   }
+                  dataSource = filterAttendees(dataSource, searchQuery);
 
                   const totalItems = dataSource.length;
                   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -967,6 +926,9 @@ export default function AdminPage() {
 
                   return (
                     <>
+                      {searchQuery.trim() && (
+                        <p className="mb-2 text-xs text-slate-500">搜尋「{searchQuery.trim()}」：符合 {totalItems} 筆</p>
+                      )}
                       <table className="w-full">
                         <thead>
                     <tr className="border-b">
@@ -1065,7 +1027,7 @@ export default function AdminPage() {
 
                       {totalItems === 0 && (
                         <div className="text-center py-12 text-slate-500">
-                          {activeTab === 'search' ? '沒有搜尋結果' : '目前沒有資料'}
+                          {searchQuery.trim() ? '找不到符合的資料' : '目前沒有資料'}
                         </div>
                       )}
 
