@@ -14,7 +14,7 @@ export async function readActivitySettings(registryId: string) {
   for (const [eventId, sheetId, state] of response.data.values || []) {
     const key = `${eventId}:${sheetId}`;
     if (state === 'visible' || state === 'hidden') visibility.set(key, state === 'visible');
-    else if (Object.prototype.hasOwnProperty.call(activityStateLabel, state)) states.set(key, state);
+    else if (Object.prototype.hasOwnProperty.call(activityStateLabel, state)) states.set(key, state as ActivityState);
   }
   return { states, visibility };
 }

@@ -1,13 +1,13 @@
 # Cloud Run + MongoDB 環境
 
-這是與 Vercel 正式環境**分開**的第二套環境：同一份程式碼，部署到 Google Cloud Run，資料存在 MongoDB Atlas 免費方案（M0），不再受 Google Sheets 每分鐘寫入配額限制。
+資料一律存在 MongoDB（例如 MongoDB Atlas 免費方案 M0），不受 Google Sheets 每分鐘寫入配額限制。原本使用 Google Sheets 的架構保留在 `googleSheet` 分支。
 
-- 切換方式只有一個環境變數：`STORAGE_BACKEND=mongodb`。沒設定時一切照舊使用 Google Sheets，Vercel 正式環境不受影響。
-- 程式裡原本的 Google Sheets 呼叫（`values.get / update / append / batchUpdate`…）在 MongoDB 模式下改由 `lib/mongo/sheets-shim.ts` 處理，報到、搜尋、年度管理等邏輯完全共用。
+- 必要環境變數：`MONGODB_URI`（另可設 `MONGODB_DB`，預設 `easycheckin`）。不再需要 `STORAGE_BACKEND`，也不再需要 Google 服務帳號或 OAuth。
+- 程式裡的「試算表」讀寫（`values.get / update / append / batchUpdate`…）由 `lib/mongo/sheets-shim.ts` 以 MongoDB 實作，報到、搜尋、年度管理等邏輯沿用原樣。
 - 試算表 ID 在 MongoDB 裡保持不變，所以從 Google Sheets 搬過來的活動，原本的報到連結 / QR Code 換成 Cloud Run 網址後就能直接用。
 - 兒童報到的寫入鎖：有設定 Upstash Redis 就用 Redis，沒有的話在 MongoDB 模式下自動改用 MongoDB 的 `locks` 集合，不需要另外準備 Redis。
 
-## MongoDB 模式的差異
+## 與舊 Google Sheets 架構（googleSheet 分支）的差異
 
 | 項目 | Google Sheets（Vercel） | MongoDB（Cloud Run） |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ gcloud run deploy easycheckin-mongo \
   --allow-unauthenticated \
   --memory 512Mi --cpu 1 \
   --min-instances 0 --max-instances 3 \
-  --set-env-vars STORAGE_BACKEND=mongodb,MONGODB_DB=easycheckin,GOOGLE_YEAR_REGISTRY_SHEET_ID=<年度登記表 ID> \
+  --set-env-vars MONGODB_DB=easycheckin,GOOGLE_YEAR_REGISTRY_SHEET_ID=<年度登記表 ID> \
   --set-secrets MONGODB_URI=mongodb-uri:latest,ADMIN_PASSWORD=admin-password:latest,YEAR_ADMIN_PASSWORD=year-admin-password:latest,YEAR_ADMIN_SESSION_SECRET=year-admin-session-secret:latest
 ```
 
@@ -104,7 +104,7 @@ gcloud run deploy easycheckin-mongo \
 ```bash
 docker run -d --name mongo -p 27017:27017 mongo:7
 MONGODB_URI=mongodb://localhost:27017 node scripts/mongo-init.mjs
-STORAGE_BACKEND=mongodb MONGODB_URI=mongodb://localhost:27017 \
+MONGODB_URI=mongodb://localhost:27017 \
 GOOGLE_YEAR_REGISTRY_SHEET_ID=mongo-year-registry \
 YEAR_ADMIN_PASSWORD=test YEAR_ADMIN_SESSION_SECRET=dev-secret ADMIN_PASSWORD=test npm run dev
 ```

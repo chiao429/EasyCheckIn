@@ -3,7 +3,7 @@ import { registryConfigured, resolveRequestedActivity } from './year-registry';
 
 /*
  * 讀取某活動的操作日誌（日誌試算表 A:G：時間, 操作人員, 動作, 序號, 姓名, 操作結果, 備註）。
- * 一律透過 getGoogleSheetsClient()，STORAGE_BACKEND=mongodb 時會自動改讀 MongoDB。
+ * 一律透過 getGoogleSheetsClient()，實際讀寫 MongoDB。
  * 為了 Google Sheets 讀取配額（約每分鐘 60 次）：
  * - 同一份日誌 20 秒內重複讀取直接用快取，同時間多個請求共用同一次讀取
  * - 前端只有手動「重新整理」，不做自動輪詢

@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { KidsCheckInPendingError } from '@/lib/google-sheets';
-import { getMongoDb, isMongoBackend } from '@/lib/mongo/client';
+import { getMongoDb } from '@/lib/mongo/client';
 
 export class KidsSheetBusyError extends Error {}
 
-// 報到寫入鎖（需設定 Upstash / Vercel KV；STORAGE_BACKEND=mongodb 時改用 MongoDB 的 locks 集合）
+// 報到寫入鎖（有設定 Upstash / Vercel KV 就用 Redis，否則使用 MongoDB 的 locks 集合）
 // - 只鎖這次要寫入的那幾列，不同家庭同時報到互不影響；同一位兒童不會被兩人同時寫入。
 // - 鎖有到期時間：寫入結果不確定（Google 5xx、逾時、函式被中止）時不主動解鎖，
 //   讓同工先重新查詢狀態，避免重複送出；最多 LOCK_TTL_MS 後自動失效，不會讓整場報到卡死。
@@ -17,8 +17,6 @@ export async function withKidsSheetWrite<T>(
   write: () => Promise<T>,
   rowIndexes?: number[],
 ): Promise<T> {
-  if (!hasRedis() && !isMongoBackend()) return write();
-
   const owner = randomUUID();
   const keys = lockKeys(sheetId, rowIndexes);
   if (!await acquireAll(keys, owner)) {
@@ -74,7 +72,7 @@ type LockDoc = { _id: string; owner: string; expiresAt: Date };
 
 /** 取得一把鎖；LOCK_TTL_MS 後自動失效。 */
 export async function reserveKidsSheetWrite(key: string, operationId: string) {
-  if (!hasRedis() && isMongoBackend()) {
+  if (!hasRedis()) {
     const locks = (await getMongoDb()).collection<LockDoc>('locks');
     const now = new Date();
     try {
@@ -97,7 +95,7 @@ export async function reserveKidsSheetWrite(key: string, operationId: string) {
 }
 
 export async function releaseKidsSheetWrite(key: string, operationId: string) {
-  if (!hasRedis() && isMongoBackend()) {
+  if (!hasRedis()) {
     await (await getMongoDb()).collection<LockDoc>('locks').deleteOne({ _id: key, owner: operationId });
     return;
   }

@@ -82,10 +82,6 @@ EasyCheck/
 ├── next.config.js                # Next.js 設定
 ├── vercel.json                   # Vercel 部署設定
 ├── README.md                     # 專案說明
-├── SETUP_GUIDE.md                # 完整設定指南
-├── QUICKSTART.md                 # 快速開始指南
-├── GOOGLE_SHEET_TEMPLATE.md      # Google Sheet 範本說明
-├── DEPLOYMENT_CHECKLIST.md       # 部署檢查清單
 └── PROJECT_SUMMARY.md            # 專案總結（本檔案）
 ```
 
@@ -393,10 +389,6 @@ EasyCheck/
 
 ### 文件
 - `README.md` - 專案說明和快速開始
-- `SETUP_GUIDE.md` - 完整設定指南
-- `QUICKSTART.md` - 5 分鐘快速開始
-- `GOOGLE_SHEET_TEMPLATE.md` - Google Sheet 範本說明
-- `DEPLOYMENT_CHECKLIST.md` - 部署檢查清單
 
 ### 外部資源
 - [Next.js 文件](https://nextjs.org/docs)
