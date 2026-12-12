@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getGoogleSheetsClient, logManagerAction, invalidateKidsCache } from '@/lib/google-sheets';
+import { getGoogleSheetsClient, getKidsSettings, logManagerAction, invalidateKidsCache } from '@/lib/google-sheets';
+import { sameKidsDivision } from '@/lib/kids-household';
 import { ACTIVITY_CLOSED_MESSAGE, resolveRequestedActivity } from '@/lib/year-registry';
 
 export async function POST(request: NextRequest) {
@@ -113,6 +114,11 @@ export async function POST(request: NextRequest) {
     const phoneCol = headerRow.findIndex(value => String(value).includes('家長') && String(value).includes('電話'));
     const phoneOf = (row: unknown[]) => String(row[phoneCol] ?? '').replace(/\D/g, '');
     const targetPhone = phoneOf(target);
+    // 國小、幼兒園分開點名時，只連帶標記同一部（國小／幼兒園）的手足
+    const { splitDivisions } = await getKidsSettings(sheetId);
+    const gradeCol = headerRow.findIndex(value => String(value ?? '').trim() === '年級');
+    const sameDivision = (row: unknown[]) =>
+      !splitDivisions || gradeCol === -1 || sameKidsDivision(target[gradeCol], row[gradeCol]);
     for (const [index, row] of dataRows.entries()) {
       if (index === rowIndex || !String(row[5] ?? '').trim()) continue;
       const serial = String(row[4] ?? '').trim();
@@ -121,7 +127,7 @@ export async function POST(request: NextRequest) {
       const samePhone = targetPhone.length >= 8 && targetPhone === otherPhone;
       const sibling = (serial && siblingSerials(target).includes(serial))
         || (targetSerial && siblingSerials(row).includes(targetSerial));
-      if ((sibling || samePhone || (sameParent && (!targetPhone || !otherPhone)))
+      if ((sibling || samePhone || (sameParent && (!targetPhone || !otherPhone))) && sameDivision(row)
           && (String(row[20] ?? '') === 'TRUE') !== (newContactStatus === 'TRUE')) {
         updateRanges.push({ range: `U${index + 2}`, values: [[newContactStatus]] });
       }
