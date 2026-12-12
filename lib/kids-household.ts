@@ -39,14 +39,36 @@ export function gradeRank(grade: unknown): number {
   return n;
 }
 
+export type KidsDivision = '幼兒園' | '國小' | '';
+
+/** 依年級判斷學部：幼幼班～大班（含「幼」「托」）為幼兒園，其餘可辨識年級為國小；看不懂回傳 ''。 */
+export function kidsDivision(grade: unknown): KidsDivision {
+  const rank = gradeRank(grade);
+  if (!Number.isFinite(rank)) return '';
+  return rank < 0 ? '幼兒園' : '國小';
+}
+
+/** 國小、幼兒園分開點名時，兩位孩子能不能算同一戶；年級看不懂的一律視為同一部，不拆開。 */
+export function sameKidsDivision(gradeA: unknown, gradeB: unknown): boolean {
+  const a = kidsDivision(gradeA);
+  const b = kidsDivision(gradeB);
+  return !a || !b || a === b;
+}
+
 const digitsOf = (v: unknown) => String(v ?? '').replace(/\D/g, '').replace(/^0+/, '');
 
 /**
  * 依整份兒童名單（不含標題列）算出每一列的戶號；同一戶的列會拿到相同的字串。
  * 空白列回傳 ''。家長姓名/電話若是合併儲存格（後面的列兩欄都空白），沿用上一列。
+ * splitDivisions：國小與幼兒園分開點名時，同一家的幼兒園孩子另成一戶（戶號加上「-幼」）。
  */
-export function assignKidsHouseholds(headerRow: unknown[], rows: unknown[][]): string[] {
+export function assignKidsHouseholds(
+  headerRow: unknown[],
+  rows: unknown[][],
+  opts: { splitDivisions?: boolean } = {},
+): string[] {
   const header = headerRow.map((h) => String(h ?? '').trim());
+  const gradeCol = header.indexOf('年級');
   let phoneCol = header.findIndex((h) => h.includes('家長') && h.includes('電話'));
   if (phoneCol === -1) phoneCol = header.findIndex((h, idx) => idx >= 6 && h.includes('電話'));
   const parentCol = header.findIndex((h) => h.includes('家長') && !h.includes('電話'));
@@ -135,7 +157,11 @@ export function assignKidsHouseholds(headerRow: unknown[], rows: unknown[][]): s
     noPhone.forEach((i) => all.forEach((j) => union(i, j)));
   });
 
-  return rows.map((row, i) => (hasKid(row) ? `H${find(i) + 2}` : ''));
+  return rows.map((row, i) => {
+    if (!hasKid(row)) return '';
+    const key = `H${find(i) + 2}`;
+    return opts.splitDivisions && gradeCol !== -1 && kidsDivision(row[gradeCol]) === '幼兒園' ? `${key}-幼` : key;
+  });
 }
 
 export interface ContactCandidate {
