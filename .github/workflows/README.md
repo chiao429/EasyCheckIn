@@ -14,12 +14,6 @@
 IMAGE=ghcr.io/your-org/easycheck:latest
 ```
 
-## Vercel CI/CD
+## Cloud Run
 
-`.github/workflows/vercel.yml` 会在 Pull Request 部署 Preview，在 `main` 部署 Production。请在 GitHub → Settings → Secrets and variables → Actions 添加：
-
-- `VERCEL_TOKEN`
-- `VERCEL_ORG_ID`
-- `VERCEL_PROJECT_ID`
-
-取得 ID 的方式：在本机运行 `vercel link`，然后读取 `.vercel/project.json` 中的 `orgId` 与 `projectId`。如果 Vercel 项目已经启用 Git Integration，请关闭自动部署，避免一次提交触发两次部署。
+正式環境只部署到 Cloud Run（`.github/workflows/cloud-run.yml`，手動觸發），設定方式見 `CLOUD_RUN_MONGODB.md`。已不再部署到 Vercel；根目錄的 `vercel.json` 關閉了 Vercel Git 整合的自動部署。

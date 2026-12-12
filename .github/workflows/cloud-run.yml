@@ -1,6 +1,6 @@
 name: Cloud Run (MongoDB) deploy
 
-# 只在手動觸發時部署，不影響既有 Vercel / Docker 流程。
+# 只在手動觸發時部署。
 # 需要的 GitHub Secrets / Variables 見 CLOUD_RUN_MONGODB.md。
 on:
   workflow_dispatch:

@@ -95,34 +95,9 @@ npm run dev
    - **搜尋** - 搜尋特定參加者
 4. 點擊「匯出 CSV」下載報表
 
-## 部署到 Vercel
+## 部署
 
-### 1. 推送到 GitHub
-
-```bash
-git init
-git add .
-git commit -m "Initial commit"
-git branch -M main
-git remote add origin your-github-repo-url
-git push -u origin main
-```
-
-### 2. 在 Vercel 部署
-
-1. 前往 [Vercel](https://vercel.com/)
-2. 點擊「Import Project」
-3. 選擇你的 GitHub 倉庫
-4. 設定環境變數（與 `.env` 相同）
-5. 點擊「Deploy」
-
-### 3. 更新環境變數
-
-部署完成後，記得更新 `NEXT_PUBLIC_BASE_URL` 為你的 Vercel 網址：
-
-```env
-NEXT_PUBLIC_BASE_URL=https://your-app.vercel.app
-```
+正式環境部署在 Google Cloud Run，步驟見 [CLOUD_RUN_MONGODB.md](CLOUD_RUN_MONGODB.md)。已不再使用 Vercel。
 
 ## 專案結構
 
