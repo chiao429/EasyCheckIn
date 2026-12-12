@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { assignKidsHouseholds, householdContactCovers } from './kids-household';
+import { assignKidsHouseholds, householdContactCovers, sameKidsDivision } from './kids-household';
 import { google, type drive_v3, type sheets_v4 } from 'googleapis';
 import { isMongoBackend } from './mongo/client';
 import { createMongoDriveClient, createMongoSheetsClient } from './mongo/sheets-shim';
@@ -494,7 +494,8 @@ export async function getAllKidsAttendees(sheetId: string): Promise<Attendee[]> 
     const rows = response.data.values || [];
     const headerRow = rows[0] || [];
     const dataRows = rows.slice(1);
-    const households = assignKidsHouseholds(headerRow, dataRows);
+    const splitDivisions = (await getKidsSettings(sheetId)).splitDivisions;
+    const households = assignKidsHouseholds(headerRow, dataRows, { splitDivisions });
     const gradeCol = headerRow.findIndex((h) => String(h ?? '').trim() === '年級');
 
     return dataRows
@@ -890,7 +891,13 @@ export async function findKidsFamily(
   sheetId: string,
   rowIndex: number
 ): Promise<{ main: KidsFamilyMember; others: KidsFamilyMember[] } | null> {
-  const { rows, phones, detailsOf } = await readKidsSheet(sheetId);
+  const [{ headerRow, rows, phones, detailsOf }, { splitDivisions }] = await Promise.all([
+    readKidsSheet(sheetId),
+    getKidsSettings(sheetId),
+  ]);
+  const gradeCol = headerRow.findIndex((h) => h.trim() === '年級');
+  const sameDivision = (a: any[], b: any[]) =>
+    !splitDivisions || gradeCol === -1 || sameKidsDivision(a[gradeCol], b[gradeCol]);
   const toMember = (row: any[], i: number): KidsFamilyMember => ({
     rowIndex: i + 2,
     序號: (row[4] || '').toString(),
@@ -908,7 +915,8 @@ export async function findKidsFamily(
   if (!phone || phone.length < 8) return { main, others: [] };
   const others = rows
     .map((row, i) => ({ row, i }))
-    .filter(({ row, i }) => i !== idx && phones[i] === phone && (row[5] || '').toString().trim())
+    .filter(({ row, i }) =>
+      i !== idx && phones[i] === phone && (row[5] || '').toString().trim() && sameDivision(rows[idx], row))
     .map(({ row, i }) => toMember(row, i));
   return { main, others };
 }
@@ -987,7 +995,10 @@ export async function findKidsHousehold(
   sheetId: string,
   target: { rowIndex?: number; identifier?: string; 姓名?: string }
 ): Promise<{ main: KidsFamilyMember; others: KidsFamilyMember[] } | null> {
-  const { headerRow, rows, detailsOf } = await readKidsSheet(sheetId);
+  const [{ headerRow, rows, detailsOf }, { splitDivisions }] = await Promise.all([
+    readKidsSheet(sheetId),
+    getKidsSettings(sheetId),
+  ]);
   const toMember = (row: any[], i: number): KidsFamilyMember => ({
     rowIndex: i + 2,
     序號: (row[4] || '').toString(),
@@ -1009,7 +1020,7 @@ export async function findKidsHousehold(
     );
   }
   if (idx === -1 || !rows[idx]) return null;
-  const households = assignKidsHouseholds(headerRow, rows);
+  const households = assignKidsHouseholds(headerRow, rows, { splitDivisions });
   const key = households[idx];
   const main = toMember(rows[idx], idx);
   if (!key) return { main, others: [] };
@@ -1358,7 +1369,8 @@ export async function getKidsBySquad(sheetId: string): Promise<{ squadTitle: str
   const noteCol = col('備註');
   const parentCol = find((h) => h.includes('家長') && !h.includes('電話'));
 
-  const households = assignKidsHouseholds(headerRow, rows);
+  const { splitDivisions } = await getKidsSettings(sheetId);
+  const households = assignKidsHouseholds(headerRow, rows, { splitDivisions });
   const bySquad = new Map<string, SquadKid[]>();
   const allKids: { kid: SquadKid; squad: string }[] = [];
   let lastParent = '';
@@ -1448,4 +1460,85 @@ export async function saveKidsSchedule(spreadsheetId: string, entries: string[][
   }
   await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests } });
   kidsScheduleCache.delete(spreadsheetId);
+}
+
+// ───────── 兒童版：活動設定（活動試算表的「活動設定」分頁） ─────────
+// A 欄設定名稱、B 欄值。分頁或設定不存在時用預設值，舊活動不需要任何調整。
+// Google Sheets 與 MongoDB 後端都走同一套 sheets API（MongoDB 由 sheets-shim 模擬）。
+
+export const KIDS_SETTINGS_TAB = '活動設定';
+const SPLIT_DIVISIONS_LABEL = '國小幼兒園分開點名';
+
+export interface KidsSettings {
+  /** true：國小與幼兒園分開點名；false（預設）：同一家庭的國小、幼兒園孩子一起點名 */
+  splitDivisions: boolean;
+}
+
+const DEFAULT_KIDS_SETTINGS: KidsSettings = { splitDivisions: false };
+const kidsSettingsCache = new Map<string, { data: KidsSettings; fetchedAt: number }>();
+const kidsSettingsInflight = new Map<string, Promise<KidsSettings>>();
+const KIDS_SETTINGS_CACHE_TTL_MS = 30_000;
+
+const isTruthySetting = (v: unknown) => ['TRUE', '是', 'Y', 'YES', '1', '分開'].includes(String(v ?? '').trim().toUpperCase());
+
+/** 讀取兒童活動設定（30 秒快取，並行請求共用一次讀取）；讀取失敗時回傳預設值，不影響報到 */
+export async function getKidsSettings(sheetId: string): Promise<KidsSettings> {
+  const cached = kidsSettingsCache.get(sheetId);
+  if (cached && Date.now() - cached.fetchedAt < KIDS_SETTINGS_CACHE_TTL_MS) return cached.data;
+  const pending = kidsSettingsInflight.get(sheetId);
+  if (pending) return pending;
+  const promise = loadKidsSettings(sheetId).finally(() => kidsSettingsInflight.delete(sheetId));
+  kidsSettingsInflight.set(sheetId, promise);
+  return promise;
+}
+
+async function loadKidsSettings(sheetId: string): Promise<KidsSettings> {
+  let data = DEFAULT_KIDS_SETTINGS;
+  try {
+    const response = await getGoogleSheetsClient().spreadsheets.values.get({
+      spreadsheetId: sheetId,
+      range: `'${KIDS_SETTINGS_TAB}'!A1:B`,
+    });
+    const rows = response.data.values || [];
+    const row = rows.find((r) => String(r[0] ?? '').trim() === SPLIT_DIVISIONS_LABEL);
+    data = { splitDivisions: row ? isTruthySetting(row[1]) : false };
+  } catch (error: any) {
+    const status = error?.code || error?.response?.status;
+    // 分頁不存在：400 Unable to parse range → 使用預設值
+    if (status !== 400) {
+      console.error('Unable to read kids settings, using defaults:', error);
+      // 讀取失敗（例如配額）時短暫使用預設值，不寫入長快取
+      return data;
+    }
+  }
+  kidsSettingsCache.set(sheetId, { data, fetchedAt: Date.now() });
+  return data;
+}
+
+export async function saveKidsSettings(spreadsheetId: string, settings: KidsSettings) {
+  const sheets = getGoogleSheetsClient();
+  const metadata = await sheets.spreadsheets.get({ spreadsheetId, fields: 'sheets(properties(sheetId,title))' });
+  const exists = metadata.data.sheets?.some((sheet) => sheet.properties?.title === KIDS_SETTINGS_TAB);
+  if (!exists) {
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId,
+      requestBody: { requests: [{ addSheet: { properties: {
+        sheetId: randomInt(1, 2 ** 31), title: KIDS_SETTINGS_TAB, gridProperties: { rowCount: 100, columnCount: 2 },
+      } } }] },
+    });
+  }
+  const current = exists
+    ? (await sheets.spreadsheets.values.get({ spreadsheetId, range: `'${KIDS_SETTINGS_TAB}'!A1:B` })).data.values || []
+    : [];
+  const rowIdx = current.findIndex((r) => String(r[0] ?? '').trim() === SPLIT_DIVISIONS_LABEL);
+  const data: { range: string; values: string[][] }[] = [];
+  if (!current.length) data.push({ range: `'${KIDS_SETTINGS_TAB}'!A1:B1`, values: [['設定', '值']] });
+  const targetRow = rowIdx !== -1 ? rowIdx + 1 : Math.max(current.length, 1) + 1;
+  data.push({
+    range: `'${KIDS_SETTINGS_TAB}'!A${targetRow}:B${targetRow}`,
+    values: [[SPLIT_DIVISIONS_LABEL, settings.splitDivisions ? 'TRUE' : 'FALSE']],
+  });
+  await sheets.spreadsheets.values.batchUpdate({ spreadsheetId, requestBody: { valueInputOption: 'RAW', data } });
+  kidsSettingsCache.set(spreadsheetId, { data: { ...settings }, fetchedAt: Date.now() });
+  invalidateKidsCache(spreadsheetId);
 }

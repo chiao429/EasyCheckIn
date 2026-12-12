@@ -15,6 +15,7 @@ import { SiteFooter } from '@/components/SiteFooter';
 import { useHouseholdCancel } from '@/components/HouseholdCancel';
 import { AttendeeImport } from '@/components/admin/AttendeeImport';
 import { AdminSearchBox } from '@/components/admin/AdminSearchBox';
+import { KidsDivisionSwitch } from '@/components/admin/KidsDivisionSwitch';
 import { Users, UserCheck, UserX, RefreshCw, Download, Lock, Eye, EyeOff, Loader2, ArrowLeft, ScrollText } from 'lucide-react';
 
 const KIDS_ADMIN_SESSION_KEY = 'easycheckin_kids_admin_session';
@@ -563,6 +564,10 @@ export default function KidsAdminPage() {
           setSearchQuery('');
           void fetchAttendees('all');
         }} />
+
+        <div className="my-4">
+          <KidsDivisionSwitch eventId={eventId} configId={configId} sheetId={effectiveSheetId} onChanged={() => void fetchAttendees('all')} />
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
           <Card
