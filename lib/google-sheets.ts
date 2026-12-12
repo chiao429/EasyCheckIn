@@ -1,10 +1,8 @@
 import { randomInt } from 'node:crypto';
 import { assignKidsHouseholds, householdContactCovers, sameKidsDivision } from './kids-household';
-import { google, type drive_v3, type sheets_v4 } from 'googleapis';
-import { isMongoBackend } from './mongo/client';
 import { createMongoDriveClient, createMongoSheetsClient } from './mongo/sheets-shim';
 
-// 共用：從 Google Sheet 連結或 ID 中抽出 Sheet ID
+// 共用：從舊的 Google Sheet 連結或 ID 中抽出試算表 ID（從 Google Sheets 搬到 MongoDB 的活動沿用原本的 ID）
 export function extractSheetIdFromUrl(urlOrId: string): string {
   if (!urlOrId) return '';
   if (!urlOrId.includes('docs.google.com')) return urlOrId.trim();
@@ -13,48 +11,18 @@ export function extractSheetIdFromUrl(urlOrId: string): string {
   return match ? match[1] : urlOrId.trim();
 }
 
-// Google Sheets API 客戶端
-function getGoogleAuth(scope: string) {
-  const clientEmail =
-    process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || process.env.GOOGLE_CLIENT_EMAIL;
-  const privateKey = process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+/*
+ * 資料一律存在 MongoDB。lib/mongo/sheets-shim.ts 以 MongoDB 實作本專案用到的「試算表」讀寫介面
+ * （values.get / update / append / batchUpdate…），所以下面的報到、搜尋、年度管理邏輯維持原樣。
+ */
+export type SheetsClient = ReturnType<typeof createMongoSheetsClient>;
+export type DriveClient = ReturnType<typeof createMongoDriveClient>;
 
-  if (!clientEmail || !privateKey) {
-    throw new Error(
-      'Google Sheets credentials are missing: GOOGLE_CLIENT_EMAIL/GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_PRIVATE_KEY are required'
-    );
-  }
-
-  return new google.auth.GoogleAuth({
-    credentials: {
-      client_email: clientEmail,
-      private_key: privateKey,
-    },
-    scopes: [scope],
-  });
-
+export function getGoogleSheetsClient(): SheetsClient {
+  return createMongoSheetsClient();
 }
 
-// Google Sheets 讀取配額（每分鐘）用完時會回 429。讀取（GET）自動退避重試 3 次（約 0.5s → 1.5s → 3.5s），
-// 撐過短暫尖峰；寫入不自動重試，避免重複寫入。
-const SHEETS_READ_RETRY = {
-  retry: 3,
-  httpMethodsToRetry: ['GET'],
-  statusCodesToRetry: [[429, 429], [500, 599]],
-  noResponseRetries: 1,
-};
-
-export function getGoogleSheetsClient(): sheets_v4.Sheets {
-  // STORAGE_BACKEND=mongodb：同樣的 Sheets API 呼叫改由 MongoDB 處理（見 lib/mongo/sheets-shim.ts）
-  if (isMongoBackend()) return createMongoSheetsClient() as unknown as sheets_v4.Sheets;
-  return google.sheets({
-    version: 'v4',
-    auth: getGoogleAuth('https://www.googleapis.com/auth/spreadsheets'),
-    retryConfig: SHEETS_READ_RETRY,
-  });
-}
-
-/** Google API 是否因配額／流量限制而拒絕（429 或 rateLimitExceeded）。 */
+/** 是否因配額／流量限制而拒絕（429）。保留給上層 API 回傳「稍後再試」用。 */
 export function isGoogleRateLimitError(error: unknown) {
   const e = error as any;
   const status = e?.code || e?.status || e?.response?.status;
@@ -62,14 +30,12 @@ export function isGoogleRateLimitError(error: unknown) {
   return Number(status) === 429 || reason === 'rateLimitExceeded' || reason === 'RESOURCE_EXHAUSTED';
 }
 
-export function getGoogleDriveMetadataClient(): drive_v3.Drive {
-  if (isMongoBackend()) return createMongoDriveClient() as unknown as drive_v3.Drive;
-  return google.drive({ version: 'v3', auth: getGoogleAuth('https://www.googleapis.com/auth/drive.metadata.readonly') });
+export function getGoogleDriveMetadataClient(): DriveClient {
+  return createMongoDriveClient();
 }
 
-export function getGoogleDriveClient(): drive_v3.Drive {
-  if (isMongoBackend()) return createMongoDriveClient() as unknown as drive_v3.Drive;
-  return google.drive({ version: 'v3', auth: getGoogleAuth('https://www.googleapis.com/auth/drive') });
+export function getGoogleDriveClient(): DriveClient {
+  return createMongoDriveClient();
 }
 
 // 資料型別定義
@@ -1424,7 +1390,7 @@ export async function saveKidsSchedule(spreadsheetId: string, entries: string[][
   });
   const existing = metadata.data.sheets?.find(sheet => sheet.properties?.title === KIDS_SCHEDULE_TAB)?.properties;
   const sheetId = existing?.sheetId ?? randomInt(1, 2 ** 31);
-  const requests: sheets_v4.Schema$Request[] = [];
+  const requests: any[] = [];
   const values = [kidsScheduleHeaders, ...entries];
   const cell = (value: string) => ({ userEnteredValue: { stringValue: value } });
 

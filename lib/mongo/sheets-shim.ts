@@ -6,7 +6,7 @@ import { getMongoDb } from './client';
  * 以 MongoDB 模擬本專案用到的 Google Sheets / Drive API 子集合。
  *
  * 程式其他部分照舊呼叫 sheets.spreadsheets.values.get/update/append…，
- * 只要 STORAGE_BACKEND=mongodb，就改由這裡讀寫 MongoDB，因此不受 Google Sheets 每分鐘寫入配額限制。
+ * 實際一律由這裡讀寫 MongoDB（原本的 Google Sheets 架構保留在 googleSheet 分支）。
  *
  * 資料模型
  * - files：試算表與資料夾 { _id, name, mimeType, parents, sheets: [{ sheetId, title, index, hidden, rowCount, columnCount }] }

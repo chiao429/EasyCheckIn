@@ -15,8 +15,8 @@
 
 - **前端框架**: Next.js 14 (App Router)
 - **UI 框架**: TailwindCSS + shadcn/ui
-- **資料庫**: Google Sheets API
-- **部署平台**: Vercel
+- **資料庫**: MongoDB
+- **部署平台**: Google Cloud Run（Docker）
 - **語言**: TypeScript
 
 ## 快速開始
@@ -27,83 +27,32 @@
 npm install
 ```
 
-### 2. 設定 Google Sheets API
+### 2. 準備 MongoDB
 
-#### 2.1 建立 Google Cloud 專案
+資料一律存在 MongoDB（建議 MongoDB Atlas 免費方案 M0）。建立叢集與部署 Cloud Run 的完整步驟見 [CLOUD_RUN_MONGODB.md](CLOUD_RUN_MONGODB.md)。
 
-1. 前往 [Google Cloud Console](https://console.cloud.google.com/)
-2. 建立新專案或選擇現有專案
-3. 啟用 Google Sheets API
+> 原本使用 Google Sheets 當資料庫的版本保留在 `googleSheet` 分支。要把舊的 Google Sheets 資料搬進 MongoDB，使用 `scripts/sheets-to-mongo.mjs`（只讀 Google，不會改動試算表）。
 
-#### 2.2 建立服務帳號
+### 3. 放入資料
 
-1. 在 Google Cloud Console 中，前往「IAM 與管理」→「服務帳號」
-2. 點擊「建立服務帳號」
-3. 輸入服務帳號名稱（例如：easycheck-service）
-4. 點擊「建立並繼續」
-5. 角色選擇「編輯者」
-6. 點擊「完成」
-
-#### 2.3 產生金鑰
-
-4. 從第 2 列開始，每一列代表一個活動，例如：
-
-   | 活動名稱      | 試算表連結                              | event ID        | 備註         |
-   | ------------- | --------------------------------------- | --------------- | ------------ |
-   | 2025 Demo Day | https://docs.google.com/.../d/1AbC...  | event_demo_2025 | 對外公開活動 |
-   | 年終尾牙      | https://docs.google.com/.../d/1XyZ...  | event_party_25  | 員工限定     |
-
-> 注意：`event ID`（C 欄）之後會出現在網址中，例如 `/checkin/event_demo_2025?...`，請保持唯一且不要留空。
-
-### 3. 建立每場活動的「出席名單試算表」
-
-每個活動在活動設定表 B 欄連結指向的試算表，就是該場的出席名單。這些試算表的結構需相同：
-
-1. 第一列（標題列）請填：
-   - `序號`
-   - `姓名`
-   - `到達時間`
-   - `已到`
-2. 從第二列開始輸入參加者資料（至少填 `序號` 和 `姓名`）。
-3. 將服務帳號 email（`GOOGLE_CLIENT_EMAIL`）加入為這些試算表的「檢視者」或「編輯者」。
+- 從空白開始：`MONGODB_URI="mongodb+srv://..." node scripts/mongo-init.mjs`，會建立 ID 為 `mongo-year-registry` 的年度登記表。
+- 從 Google Sheets 搬過來：見 CLOUD_RUN_MONGODB.md 的「複製現有 Google Sheets 資料」。
 
 ### 4. 設定環境變數
 
-複製 `.env.example` 為 `.env`：
-
-```bash
-cp .env.example .env
-```
-
-編輯 `.env` 檔案，填入以下資訊：
+複製 `.env.example` 為 `.env.local` 並填入：
 
 ```env
-# Google Sheets API 設定
-GOOGLE_CLIENT_EMAIL=your-service-account@project.iam.gserviceaccount.com
-GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nYour private key here\n-----END PRIVATE KEY-----\n"
-GOOGLE_EVENT_CONFIG_SHEET_ID=你的活動設定表的 Sheet ID
-
-# 管理後台密碼
-ADMIN_PASSWORD=your-secure-password
-
-# Next.js 設定
+MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/?retryWrites=true&w=majority
+MONGODB_DB=easycheckin
+GOOGLE_YEAR_REGISTRY_SHEET_ID=mongo-year-registry   # 年度登記表 ID（沿用舊變數名稱）
+ADMIN_PASSWORD=<後台密碼>
+YEAR_ADMIN_PASSWORD=<年度管理密碼>
+YEAR_ADMIN_SESSION_SECRET=<隨機字串>
 NEXT_PUBLIC_BASE_URL=http://localhost:3000
 ```
 
-**注意事項：**
-- `GOOGLE_CLIENT_EMAIL` 和 `GOOGLE_PRIVATE_KEY` 可以從下載的 JSON 檔案中找到
-- `GOOGLE_PRIVATE_KEY` 需要保留換行符號 `\n`
-- `GOOGLE_EVENT_CONFIG_SHEET_ID` 是活動設定表的 Sheet ID
-
-### 年度設定管理（選用）
-
-建立「年度設定」分頁，A1:J1 依序填入 `configId`、`年度`、`顯示名稱`、`活動設定試算表 ID`、`Drive 資料夾連結`、`狀態`、`接受簽到`、`建立時間`、`驗證時間`、`已驗證活動對應`。B2 填入目前啟用的 `configId`，第 4 列起填年度資料。L2 由系統存放加密後的 Google OAuth refresh token，勿手動修改或清除。將試算表命名為「年度登記表」並放在 Drive 根資料夾第一層，設定 `GOOGLE_YEAR_ROOT_FOLDER_ID`；既有部署也可用 `GOOGLE_YEAR_REGISTRY_SHEET_ID` 直接指定。另設定 `YEAR_ADMIN_PASSWORD`、隨機的 `YEAR_ADMIN_SESSION_SECRET`、`GOOGLE_OAUTH_CLIENT_ID`、`GOOGLE_OAUTH_CLIENT_SECRET`，以及 OAuth 用戶端允許的 `GOOGLE_OAUTH_REDIRECT_URI`（預設 `http://localhost:3000/api/admin/years/oauth/callback`）。在 Google Cloud OAuth 用戶端中登記完全相同的回呼網址。管理員登入 `/years` 後按「連結 Google 帳號」，使用有權限在年度 Drive 資料夾新增檔案的帳號完成授權；此 OAuth 帳號建立年度活動設定表，服務帳號仍負責年度登記表與活動資料的 Sheets 讀寫。OAuth refresh token 以 `YEAR_ADMIN_SESSION_SECRET` 加密儲存在登記表 L2，因此輪替該密鑰會使既有授權失效，需重新連結。服務帳號仍需可寫入登記表、名單與操作紀錄，可讀取活動設定表，並在 Google Cloud 啟用 Drive API 以確認檔案權限。
-
-1. 在 `/years` 登記原有 2025 活動設定表（年度例如 `2025`、名稱 `2025 聖誕午會`），按「驗證」後啟用。保留 `GOOGLE_EVENT_CONFIG_SHEET_ID` 指向原表，舊 QR Code 依它及原網址的名單 ID 解析。
-2. 新增年度時只需貼 Drive 資料夾連結，系統會在資料夾中建立新的「活動設定」試算表（含「工作表1」和「資訊」分頁）。再填入各活動的名單與操作紀錄連結，完成檢查後驗證並啟用。驗證會固定活動 ID、版本及名單與紀錄對應。換名單時建立新設定並重發 QR Code。
-3. 回切時選擇 2025 再按「啟用／回切」。兩份名單的記錄留在原表，可獨立設定是否接受新簽到。請依序操作切換，Sheets 的前後回讀可偵測部分衝突，但無法保證多個部署實例之間的互斥。
-
-兩個年度來源變數都未設定時，首頁活動列表沿用 `GOOGLE_EVENT_CONFIG_SHEET_ID`。
+年度與活動都在 `/years` 後台建立，不需要連結 Google 帳號或 Drive 資料夾。
 
 ### 5. 啟動開發伺服器
 
@@ -146,34 +95,9 @@ npm run dev
    - **搜尋** - 搜尋特定參加者
 4. 點擊「匯出 CSV」下載報表
 
-## 部署到 Vercel
+## 部署
 
-### 1. 推送到 GitHub
-
-```bash
-git init
-git add .
-git commit -m "Initial commit"
-git branch -M main
-git remote add origin your-github-repo-url
-git push -u origin main
-```
-
-### 2. 在 Vercel 部署
-
-1. 前往 [Vercel](https://vercel.com/)
-2. 點擊「Import Project」
-3. 選擇你的 GitHub 倉庫
-4. 設定環境變數（與 `.env` 相同）
-5. 點擊「Deploy」
-
-### 3. 更新環境變數
-
-部署完成後，記得更新 `NEXT_PUBLIC_BASE_URL` 為你的 Vercel 網址：
-
-```env
-NEXT_PUBLIC_BASE_URL=https://your-app.vercel.app
-```
+正式環境部署在 Google Cloud Run，步驟見 [CLOUD_RUN_MONGODB.md](CLOUD_RUN_MONGODB.md)。已不再使用 Vercel。
 
 ## 專案結構
 
@@ -212,7 +136,7 @@ A: 可以！每個活動使用不同的 Sheet ID 和活動 ID 即可。
 
 ### Q: 簽到資料會儲存在哪裡？
 
-A: 所有資料都儲存在你的 Google Sheet 中，你可以隨時查看和編輯。
+A: 所有資料都儲存在 MongoDB。
 
 ### Q: 如何防止重複簽到？
 

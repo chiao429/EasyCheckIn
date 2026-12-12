@@ -14,11 +14,8 @@ export default function YearsPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [configs, setConfigs] = useState<Config[]>([]);
   const [activeConfigId, setActiveConfigId] = useState('');
-  const [driveConnected, setDriveConnected] = useState(false);
-  const [mongoBackend, setMongoBackend] = useState(false);
   const [year, setYear] = useState('2026');
   const [name, setName] = useState('');
-  const [folderUrl, setFolderUrl] = useState('');
   const [eventName, setEventName] = useState('');
   const [eventYear, setEventYear] = useState('');
   const [eventType, setEventType] = useState<string>(eventTypes[0]);
@@ -42,7 +39,7 @@ export default function YearsPage() {
       if (sequence !== loadSequence.current) return;
       setAuthenticated(true);
       if (data.success) {
-        setConfigs(data.configs); setActiveConfigId(data.activeConfigId); setDriveConnected(Boolean(data.driveConnected)); setMongoBackend(data.storageBackend === 'mongodb');
+        setConfigs(data.configs); setActiveConfigId(data.activeConfigId);
         setEventYear((current) => current && data.configs.some((config: Config) => config.year === current)
           ? current
           : data.configs.find((config: Config) => config.configId === data.activeConfigId)?.year || data.configs[0]?.year || '');
@@ -124,13 +121,12 @@ export default function YearsPage() {
         onCancel={(event) => { if (busy) event.preventDefault(); }}
         className="m-auto max-h-[90dvh] w-11/12 max-w-xl overflow-y-auto rounded-xl border bg-white p-6 text-slate-900 backdrop:bg-stone-900/35"
       >
-        <h2 id="create-year-title" className="text-xl font-semibold">新增年度</h2><p className="mt-1 text-sm text-slate-600">{mongoBackend ? '系統會建立這個年度的活動設定，並建立同工及兒童活動欄位。' : '系統會在年度資料夾新增活動設定表，並建立同工及兒童活動欄位。'}</p>{!mongoBackend && <div className="mt-4 flex flex-wrap items-center gap-3"><span className={`text-sm ${driveConnected ? 'text-emerald-700' : 'text-amber-700'}`}>Google Drive：{driveConnected ? '已連結' : '尚未連結'}</span>{!driveConnected && <a href="/api/admin/years/oauth" className="rounded-md border px-3 py-2 text-sm font-medium">連結 Google 帳號</a>}</div>}<form onSubmit={(event) => { event.preventDefault(); void submit('create', { year, name, folderUrl }); }} className="mt-4 grid gap-4 md:grid-cols-2">
+        <h2 id="create-year-title" className="text-xl font-semibold">新增年度</h2><p className="mt-1 text-sm text-slate-600">系統會建立這個年度的活動設定，並建立同工及兒童活動欄位。</p><form onSubmit={(event) => { event.preventDefault(); void submit('create', { year, name }); }} className="mt-4 grid gap-4 md:grid-cols-2">
         <label className="text-sm">年度<input value={year} onChange={(e) => setYear(e.target.value)} className="mt-1 w-full rounded-md border px-3 py-2" required /></label><label className="text-sm">顯示名稱<input value={name} onChange={(e) => setName(e.target.value)} className="mt-1 w-full rounded-md border px-3 py-2" required /></label>
-        {!mongoBackend && <label className="text-sm md:col-span-2">年度 Drive 資料夾連結<input value={folderUrl} onChange={(e) => setFolderUrl(e.target.value)} className="mt-1 w-full rounded-md border px-3 py-2" required /></label>}
-        <button disabled={busy || !driveConnected} className="w-fit rounded-md bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-50 inline-flex items-center gap-2">
+        <button disabled={busy} className="w-fit rounded-md bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-50 inline-flex items-center gap-2">
           {pendingAction === 'create' && <Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />}
           <span role="status">{pendingAction === 'create' ? '正在建立年度…' : '新增草稿'}</span>
-        </button></form>{!driveConnected && <p className="mt-3 text-sm text-slate-500">先連結有權限在目標年度資料夾新增檔案的 Google 帳號。</p>}
+        </button></form>
         {createYearError && <p role="alert" className="mt-3 text-sm text-red-700">{createYearError}</p>}
         <div className="mt-4 flex justify-end">
           <button type="button" className="craft-ghost" disabled={busy} onClick={() => createYearDialog.current?.close()}>取消</button>
@@ -142,10 +138,10 @@ export default function YearsPage() {
         <label className="text-sm">類型<select value={eventType} onChange={(e) => { const type = e.target.value; setEventType(type); if (type !== '其他' && type !== '回家') setEventVersion(type === '兒童聖誕午會' ? '兒童' : '同工'); }} className="mt-1 w-full rounded-md border px-3 py-2">{eventTypes.map((type) => <option key={type}>{type}</option>)}</select></label>
         <label className="text-sm">活動版本<select disabled={eventType !== '其他' && eventType !== '回家'} value={eventVersion} onChange={(e) => setEventVersion(e.target.value as '同工' | '兒童')} className="mt-1 w-full rounded-md border px-3 py-2"><option value="同工">同工版</option><option value="兒童">兒童版</option></select></label>
         <label className="text-sm md:col-span-2">備註（選填）<input value={eventNote} onChange={(e) => setEventNote(e.target.value)} className="mt-1 w-full rounded-md border px-3 py-2" /></label>
-        <button disabled={busy || !driveConnected || !eventYear} className="w-fit rounded-md bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-50 inline-flex items-center gap-2">
+        <button disabled={busy || !eventYear} className="w-fit rounded-md bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-50 inline-flex items-center gap-2">
           {pendingAction === 'create-event' && <Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />}
           <span role="status">{pendingAction === 'create-event' ? '正在建立活動與試算表…' : '建立一個活動與試算表'}</span>
-        </button></form>{!driveConnected && <p className="mt-3 text-sm text-amber-700">請先完成 Google Drive 連結。</p>}{!yearOptions.length && <p className="mt-3 text-sm text-amber-700">請先新增年度設定，才能選擇年度建立活動。</p>}</section>
+        </button></form>{!yearOptions.length && <p className="mt-3 text-sm text-amber-700">請先新增年度設定，才能選擇年度建立活動。</p>}</section>
       <section className="overflow-hidden rounded-xl border bg-white shadow-sm"><div className="border-b px-6 py-4"><h2 className="text-xl font-semibold">已登記年度</h2><p className="mt-1 text-sm text-slate-600">啟用前會由伺服器重新驗證活動設定表與名單讀取權限。</p></div><div className="divide-y">{currentConfigs.map(renderConfig)}{history.length > 0 && <details className="border-t px-6 py-4"><summary className="cursor-pointer font-medium">歷史版本（{history.length}）</summary><div className="mt-3 divide-y">{history.map(renderConfig)}</div></details>}{configs.length === 0 && <p className="px-6 py-8 text-sm text-slate-600">尚無年度設定。</p>}</div></section>
     </>}{message && <p role="status" className="mt-4 rounded-md bg-slate-100 px-4 py-3 text-sm">{message}</p>}
     </div>

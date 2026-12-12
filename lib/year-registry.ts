@@ -2,8 +2,12 @@ import { readActivityStates } from '@/lib/activity-state';
 import { allStaffHeaders, christmasHeaders } from '@/lib/event-types';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { cookies } from 'next/headers';
-import { getGoogleSheetsClient, getGoogleDriveMetadataClient, extractSheetIdFromUrl } from '@/lib/google-sheets';
-import { getUserDriveClients } from '@/lib/year-drive-oauth';
+import { getGoogleSheetsClient, getGoogleDriveClient, getGoogleDriveMetadataClient, extractSheetIdFromUrl } from '@/lib/google-sheets';
+
+// 建立活動／年度資料用的用戶端（MongoDB，不需要連結 Google 帳號）
+function getUserDriveClients() {
+  return { sheets: getGoogleSheetsClient(), drive: getGoogleDriveClient() };
+}
 
 export const YEAR_ADMIN_COOKIE = 'easycheckin_year_admin';
 const REGISTRY_TAB = '年度設定';
@@ -49,7 +53,7 @@ export async function findFolderSpreadsheet(folderId: string, title: string) {
 }
 
 export async function createEventSheets(folderId: string, eventName: string, version: '同工' | '兒童', eventType = '') {
-  const { drive, sheets } = await getUserDriveClients();
+  const { drive, sheets } = getUserDriveClients();
   const folder = await drive.files.get({ fileId: folderId, supportsAllDrives: true, fields: 'capabilities(canAddChildren)' });
   if (!folder.data.capabilities?.canAddChildren) throw new Error('已連結的 Google 帳號沒有在年度資料夾新增檔案的權限');
   const cleanName = eventName.replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 80);
@@ -94,7 +98,7 @@ export async function createEventSheets(folderId: string, eventName: string, ver
 }
 
 export async function copyActivityConfigSheet(sourceId: string, folderId: string, title: string) {
-  const { drive } = await getUserDriveClients();
+  const { drive } = getUserDriveClients();
   const result = await drive.files.copy({
     fileId: sourceId, supportsAllDrives: true,
     requestBody: { name: title, parents: [folderId] }, fields: 'id,parents',
@@ -109,13 +113,13 @@ export async function copyActivityConfigSheet(sourceId: string, folderId: string
 }
 
 export async function deleteDriveFiles(ids: string[]) {
-  const { drive } = await getUserDriveClients();
+  const { drive } = getUserDriveClients();
   await Promise.all(ids.map((id) => drive.files.delete({ fileId: id, supportsAllDrives: true }).catch(() => undefined)));
 }
 
 export async function createYearActivitySheet(folderId: string) {
   if (!/^[\w-]+$/.test(folderId)) throw new Error('年度資料夾 ID 無效');
-  const { drive, sheets } = await getUserDriveClients();
+  const { drive, sheets } = getUserDriveClients();
   const folder = await drive.files.get({ fileId: folderId, supportsAllDrives: true, fields: 'capabilities(canAddChildren)' });
   if (!folder.data.capabilities?.canAddChildren) throw new Error('已連結的 Google 帳號沒有在年度資料夾新增檔案的權限');
   const created = await sheets.spreadsheets.create({ requestBody: {
